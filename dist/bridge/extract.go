@@ -24,6 +24,8 @@ type extracted struct {
 
 const unsupportedText = "[unsupported message]"
 
+const hiddenText = "[hidden from linked devices]"
+
 // extract flattens the many waE2E.Message variants into text plus an
 // optional media tag. Unknown types produce a bracketed placeholder so the
 // chat never silently drops a message.
@@ -130,6 +132,11 @@ func extract(m *waE2E.Message) extracted {
 		m.PollUpdateMessage != nil, m.DeviceSentMessage != nil, m.AlbumMessage != nil,
 		m.SecretEncryptedMessage != nil, secondCopy(m):
 		e.Skip = true
+	// WhatsApp withholds some messages, such as a business's one-time
+	// codes, from linked devices and sends this stand-in instead. Only the
+	// phone can show them, so say so rather than call them unsupported.
+	case m.PlaceholderMessage != nil && m.PlaceholderMessage.GetType() == waE2E.PlaceholderMessage_MASK_LINKED_DEVICES:
+		e.Text = hiddenText
 	default:
 		e.Text = unsupportedText
 	}

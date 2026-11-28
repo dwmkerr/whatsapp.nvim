@@ -55,8 +55,8 @@ func TestSyntheticFixtureReplaysThroughTheBridge(t *testing.T) {
 	w, out := replayFixture(t, syntheticFixture)
 	by := chatsByName(t, w)
 
-	if len(by) != 15 {
-		t.Fatalf("want 15 chats, got %d: %v", len(by), by)
+	if len(by) != 16 {
+		t.Fatalf("want 16 chats, got %d: %v", len(by), by)
 	}
 	if c := by["Boulder Wednesdays"]; !c.IsGroup || c.Unread != 4 {
 		t.Errorf("group keeps its name and counts the offline message: %+v", c)
@@ -398,6 +398,26 @@ func TestRepairUnsupportedRowsFromOlderBridges(t *testing.T) {
 	}
 	if m, _ := w.store.GetMessage(chat.String(), "OLD-POLL"); m.Text != "[poll] Same time next week?" {
 		t.Errorf("a stored poll gets its question: %+v", m)
+	}
+}
+
+func TestMessageHiddenFromLinkedDevicesSaysSo(t *testing.T) {
+	w, _ := replayFixture(t, syntheticFixture)
+	chat := "447700900110@s.whatsapp.net"
+	if m, _ := w.store.GetMessage(chat, "PCL01"); m.Text != hiddenText {
+		t.Errorf("a message only the phone may show says so: %+v", m)
+	}
+	// A row an older bridge stored as unsupported is reworded on connect.
+	raw, _ := proto.Marshal(&waE2E.Message{PlaceholderMessage: &waE2E.PlaceholderMessage{
+		Type: waE2E.PlaceholderMessage_MASK_LINKED_DEVICES.Enum()}})
+	if _, err := w.store.InsertMessage(Message{ID: "OLD-HIDDEN", ChatJID: chat, Sender: chat, Text: unsupportedText, TS: 100, raw: raw}); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.RepairUnsupported(context.Background()); n != 1 {
+		t.Errorf("the stored row is repaired, got %d", n)
+	}
+	if m, _ := w.store.GetMessage(chat, "OLD-HIDDEN"); m.Text != hiddenText {
+		t.Errorf("a stored hidden message is reworded: %+v", m)
 	}
 }
 

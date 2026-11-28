@@ -120,6 +120,9 @@ type fixtureMsg struct {
 	HDOf string `json:"hd_of,omitempty"`
 	// Poll is a poll's question, sent in the newest poll format.
 	Poll string `json:"poll,omitempty"`
+	// Hidden makes this the stand-in linked devices receive for a message
+	// only the phone may show, such as a business's one-time code.
+	Hidden bool `json:"hidden,omitempty"`
 	// HistoryNotice makes this the notice a member sends when they add
 	// people to a group and share recent messages with them.
 	HistoryNotice *fixtureHistory `json:"history_notice,omitempty"`
@@ -226,6 +229,12 @@ func (fx *fixture) message(m fixtureMsg, key *waCommon.MessageKey) *waE2E.Messag
 			md.OldestMessageTimestampInWindow = proto.Int64(since.Unix())
 		}
 		return &waE2E.Message{MessageHistoryNotice: &waE2E.MessageHistoryNotice{MessageHistoryMetadata: md}}
+	}
+	if m.Hidden {
+		return &waE2E.Message{
+			PlaceholderMessage: &waE2E.PlaceholderMessage{Type: waE2E.PlaceholderMessage_MASK_LINKED_DEVICES.Enum()},
+			MessageContextInfo: &waE2E.MessageContextInfo{},
+		}
 	}
 	if m.Poll != "" {
 		return &waE2E.Message{PollCreationMessageV6: &waE2E.PollCreationMessage{Name: proto.String(m.Poll)}}
