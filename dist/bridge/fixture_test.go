@@ -401,6 +401,26 @@ func TestRepairUnsupportedRowsFromOlderBridges(t *testing.T) {
 	}
 }
 
+func TestMessageHiddenFromLinkedDevicesSaysSo(t *testing.T) {
+	w, _ := replayFixture(t, syntheticFixture)
+	chat := "447700900110@s.whatsapp.net"
+	if m, _ := w.store.GetMessage(chat, "PCL01"); m.Text != hiddenText {
+		t.Errorf("a message only the phone may show says so: %+v", m)
+	}
+	// A row an older bridge stored as unsupported is reworded on connect.
+	raw, _ := proto.Marshal(&waE2E.Message{PlaceholderMessage: &waE2E.PlaceholderMessage{
+		Type: waE2E.PlaceholderMessage_MASK_LINKED_DEVICES.Enum()}})
+	if _, err := w.store.InsertMessage(Message{ID: "OLD-HIDDEN", ChatJID: chat, Sender: chat, Text: unsupportedText, TS: 100, raw: raw}); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.RepairUnsupported(context.Background()); n != 1 {
+		t.Errorf("the stored row is repaired, got %d", n)
+	}
+	if m, _ := w.store.GetMessage(chat, "OLD-HIDDEN"); m.Text != hiddenText {
+		t.Errorf("a stored hidden message is reworded: %+v", m)
+	}
+}
+
 func TestHistoryNoticeSaysWhatWasShared(t *testing.T) {
 	w, _ := replayFixture(t, syntheticFixture)
 	m, _ := w.store.GetMessage("120363400000000001@g.us", "BW17")

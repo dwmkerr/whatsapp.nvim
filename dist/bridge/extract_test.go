@@ -54,6 +54,24 @@ func TestExtractSkipsProtocolNoise(t *testing.T) {
 	}
 }
 
+func TestExtractMessageHiddenFromLinkedDevices(t *testing.T) {
+	hidden := extract(&waE2E.Message{PlaceholderMessage: &waE2E.PlaceholderMessage{
+		Type: waE2E.PlaceholderMessage_MASK_LINKED_DEVICES.Enum()}})
+	if hidden.Text != hiddenText || hidden.Skip {
+		t.Fatalf("got %+v", hidden)
+	}
+	// MASK_LINKED_DEVICES is the enum's zero value, so a message with no
+	// placeholder must not read as hidden.
+	if got := extract(&waE2E.Message{}).Text; got != unsupportedText {
+		t.Fatalf("an unknown message reads %q", got)
+	}
+	// A placeholder type WhatsApp adds later says nothing about why.
+	later := waE2E.PlaceholderMessage_PlaceholderType(1)
+	if got := extract(&waE2E.Message{PlaceholderMessage: &waE2E.PlaceholderMessage{Type: &later}}).Text; got != unsupportedText {
+		t.Fatalf("a newer placeholder reads %q", got)
+	}
+}
+
 func TestStoredAlbumHeaderIsHidden(t *testing.T) {
 	album, _ := proto.Marshal(&waE2E.Message{AlbumMessage: &waE2E.AlbumMessage{ExpectedImageCount: proto.Uint32(2)}})
 	unknown, _ := proto.Marshal(&waE2E.Message{})
