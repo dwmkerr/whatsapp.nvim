@@ -9,7 +9,8 @@
     { "jid": "447700900106@s.whatsapp.net", "name": "Fitz Horne" },
     { "jid": "447700900107@s.whatsapp.net", "name": "Gus Albright" },
     { "jid": "447700900108@s.whatsapp.net", "name": "Hana Iqbal" },
-    { "jid": "447700900109@s.whatsapp.net", "name": "Iris Novak" }
+    { "jid": "447700900109@s.whatsapp.net", "name": "Iris Novak" },
+    { "jid": "447700900110@s.whatsapp.net", "name": "Parcelly" }
   ],
   "groups": [
     { "jid": "120363400000000001@g.us", "name": "Boulder Wednesdays" },
@@ -260,6 +261,12 @@
       "chat": "120363400000000008@g.us", "id": "QN01", "from": "447700900103@s.whatsapp.net",
       "text": "Welcome! Thursday at 8, the Lamb",
       "delay_ms": 400
+    },
+    {
+      "type": "message",
+      "note": "#68: a business sends a message only the phone may show, such as a one-time code. Linked devices get a stand-in, which should say so rather than show as unsupported.",
+      "chat": "447700900110@s.whatsapp.net", "id": "PCL01", "hidden": true,
+      "delay_ms": 1500
     },
     {
       "type": "message",
