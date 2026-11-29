@@ -25,22 +25,30 @@ function M.short_time(ts)
   return os.date("%d %b", ts)
 end
 
--- Chat list: "● Name              12:40", or "● Name           3 12:40" with
--- show_counts. Returns lines, jids per line, and which lines are unread.
+-- Chat list: "● Name           3 12:40", or "● Name              12:40" with
+-- show_counts off. Returns lines, jids per line, which lines are unread and
+-- the byte span of each count. Counts from a history sync are approximate,
+-- so they stop at 99+.
 function M.chat_list(chats, width, show_counts)
-  local lines, jids, unread = {}, {}, {}
+  local lines, jids, unread, counts = {}, {}, {}, {}
   for i, c in ipairs(chats) do
     local mark = c.unread > 0 and "●" or " "
     local right = M.short_time(c.last_ts)
+    local count = ""
     if show_counts and c.unread > 0 then
-      right = c.unread .. " " .. right
+      count = c.unread > 99 and "99+" or tostring(c.unread)
+      right = count .. " " .. right
     end
     local name_width = math.max(4, width - 2 - #right - 1)
     lines[i] = mark .. " " .. pad_right(text.name(c.name ~= "" and c.name or c.jid), name_width) .. " " .. right
     jids[i] = c.jid
     unread[i] = c.unread > 0
+    if count ~= "" then
+      local start = #lines[i] - #right
+      counts[i] = { start, start + #count }
+    end
   end
-  return lines, jids, unread
+  return lines, jids, unread, counts
 end
 
 local function duration(seconds)

@@ -24,13 +24,21 @@ return function()
     { jid = "b", name = "Bob", last_ts = 0, unread = 0 },
   }, 20)
   check(vim.startswith(lines[1], "●") and unread[1] and jids[2] == "b", "chat_list marks unread and maps jids")
-  check(lines[1]:match(" 3 ") == nil, "chat_list hides counts by default")
+  check(lines[1]:match(" 3 ") == nil, "chat_list hides counts without show_counts")
   local counted = format.chat_list({
     { jid = "a", name = "Alice", last_ts = 0, unread = 3 },
     { jid = "b", name = "Bob", last_ts = 0, unread = 0 },
   }, 20, true)
   check(counted[1]:match(" 3 $") ~= nil and vim.fn.strdisplaywidth(counted[1]) == 20, "chat_list shows the count left of the time")
   check(counted[2] == lines[2], "chat_list leaves read chats unchanged with counts on")
+  local many, _, _, spans = format.chat_list({
+    { jid = "a", name = "Alice", last_ts = 0, unread = 150 },
+    { jid = "b", name = "Bob", last_ts = 0, unread = 7 },
+    { jid = "c", name = "Cara", last_ts = 0, unread = 0 },
+  }, 20, true)
+  check(many[1]:match(" 99%+ $") ~= nil and vim.fn.strdisplaywidth(many[1]) == 20, "chat_list caps counts at 99+: " .. many[1])
+  check(many[1]:sub(spans[1][1] + 1, spans[1][2]) == "99+" and many[2]:sub(spans[2][1] + 1, spans[2][2]) == "7"
+    and spans[3] == nil, "chat_list returns the span of each count")
 
   local urls = format.urls("see https://example.com/a. and (https://en.wikipedia.org/wiki/Foo_(bar)), or http://x.io/p?q=1!")
   check(#urls == 3 and urls[1] == "https://example.com/a" and urls[2] == "https://en.wikipedia.org/wiki/Foo_(bar)"
