@@ -90,7 +90,6 @@ Please feel free to share updates. If possible, also update the original instruc
 
 There are open issues for ideas I've not got around to, here are some suggestions:
 
-- [#4](https://github.com/dwmkerr/whatsapp.nvim/issues/4) unread message count per chat
 - [#6](https://github.com/dwmkerr/whatsapp.nvim/issues/6) transcribe voice notes locally
 - [#7](https://github.com/dwmkerr/whatsapp.nvim/issues/7) configurable opener per media type
 - [#8](https://github.com/dwmkerr/whatsapp.nvim/issues/8) inline images for terminals that can handle it
