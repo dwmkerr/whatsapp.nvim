@@ -29,14 +29,15 @@ return function()
     { jid = "a", name = "Alice", last_ts = 0, unread = 3 },
     { jid = "b", name = "Bob", last_ts = 0, unread = 0 },
   }, 20, true)
-  check(counted[1]:match(" 3 $") ~= nil and vim.fn.strdisplaywidth(counted[1]) == 20, "chat_list shows the count left of the time")
-  check(counted[2] == lines[2], "chat_list leaves read chats unchanged with counts on")
-  local many, _, _, spans = format.chat_list({
+  check(vim.startswith(counted[1], "3 Alice") and vim.fn.strdisplaywidth(counted[1]) == 20, "chat_list shows the count in place of the dot: " .. counted[1])
+  check(counted[2] == lines[2], "chat_list keeps single-digit counts in the dot's column")
+  local many, _, _, spans, gutter = format.chat_list({
     { jid = "a", name = "Alice", last_ts = 0, unread = 150 },
     { jid = "b", name = "Bob", last_ts = 0, unread = 7 },
     { jid = "c", name = "Cara", last_ts = 0, unread = 0 },
   }, 20, true)
-  check(many[1]:match(" 99%+ $") ~= nil and vim.fn.strdisplaywidth(many[1]) == 20, "chat_list caps counts at 99+: " .. many[1])
+  check(vim.startswith(many[1], "99+ Alice") and vim.fn.strdisplaywidth(many[1]) == 20 and gutter == 3, "chat_list caps counts at 99+: " .. many[1])
+  check(vim.startswith(many[2], "  7 Bob") and vim.startswith(many[3], "    Cara"), "chat_list right-aligns counts in one column: " .. vim.inspect(many))
   check(many[1]:sub(spans[1][1] + 1, spans[1][2]) == "99+" and many[2]:sub(spans[2][1] + 1, spans[2][2]) == "7"
     and spans[3] == nil, "chat_list returns the span of each count")
 
@@ -274,7 +275,7 @@ return function()
   feed("<CR>")
   rows = vim.api.nvim_buf_get_lines(S.bufs.list, 0, -1, false)
   check(S.filter == "archived" and rows[1] == "q ← Archived" and #rows == 2 and rows[2]:find("Five-a-side", 1, true) ~= nil, "<CR> on the Archived row lists only archived chats")
-  check(list.jid_under_cursor() == "333@g.us" and vim.api.nvim_buf_get_lines(S.bufs.list, 1, 2, false)[1]:find("●", 1, true) ~= nil, "the archived view parks on the first chat and keeps its unread mark")
+  check(list.jid_under_cursor() == "333@g.us" and vim.api.nvim_buf_get_lines(S.bufs.list, 1, 2, false)[1]:match("^%d") ~= nil, "the archived view parks on the first chat and keeps its unread count")
   check(list_bar():find("1 unread", 1, true) ~= nil, "the winbar still counts only the inbox: " .. list_bar())
   feed("q")
   check(S.filter == "all" and S.layout_valid() and list.jid_under_cursor() ~= nil, "q leaves the archived view without closing WhatsApp")
@@ -706,7 +707,7 @@ return function()
   S.chat_by_jid["111@s.whatsapp.net"].unread = 0
   wa.toggle_unread("111@s.whatsapp.net")
   check(S.current == nil and S.chat_by_jid["111@s.whatsapp.net"].unread == 1, "toggle_unread flags and closes the open chat")
-  check(vim.startswith(vim.api.nvim_buf_get_lines(S.bufs.list, 1, 2, false)[1], "●"), "list shows the unread mark")
+  check(vim.startswith(vim.api.nvim_buf_get_lines(S.bufs.list, 1, 2, false)[1], "1 "), "list shows the unread count")
   wa.toggle_unread("111@s.whatsapp.net")
   check(S.chat_by_jid["111@s.whatsapp.net"].unread == 0, "toggle_unread clears again")
   wa.set_unread("111@s.whatsapp.net", true)

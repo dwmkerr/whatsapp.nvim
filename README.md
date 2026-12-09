@@ -41,7 +41,7 @@ Use the `:WhatsApp login` command to connect. On your mobile go to Settings > Li
 
 **Chats and Messages**
 
-The list of chats is shown on the left. Threads with unread messages are shown in bold. There are a few convenient helpers:
+The list of chats is shown on the left. Threads with unread messages are shown in bold, with the number of unread messages on the left (`unread_count = false` shows a dot instead). There are a few convenient helpers:
 
 - `<CR>` opens the chat under the cursor, `i` opens it and starts composing
 - `u` jumps to the next unread chat
