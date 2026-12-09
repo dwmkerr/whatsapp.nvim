@@ -41,7 +41,7 @@ Use the `:WhatsApp login` command to connect. On your mobile go to Settings > Li
 
 **Chats and Messages**
 
-The list of chats is shown on the left. Threads with unread messages are shown in bold. There are a few convenient helpers:
+The list of chats is shown on the left. Threads with unread messages are shown in bold, with the number of unread messages on the left (`unread_count = false` shows a dot instead). There are a few convenient helpers:
 
 - `<CR>` opens the chat under the cursor, `i` opens it and starts composing
 - `u` jumps to the next unread chat
@@ -90,7 +90,6 @@ Please feel free to share updates. If possible, also update the original instruc
 
 There are open issues for ideas I've not got around to, here are some suggestions:
 
-- [#4](https://github.com/dwmkerr/whatsapp.nvim/issues/4) unread message count per chat
 - [#6](https://github.com/dwmkerr/whatsapp.nvim/issues/6) transcribe voice notes locally
 - [#7](https://github.com/dwmkerr/whatsapp.nvim/issues/7) configurable opener per media type
 - [#8](https://github.com/dwmkerr/whatsapp.nvim/issues/8) inline images for terminals that can handle it

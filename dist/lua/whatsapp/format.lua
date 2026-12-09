@@ -25,22 +25,39 @@ function M.short_time(ts)
   return os.date("%d %b", ts)
 end
 
--- Chat list: "● Name              12:40", or "● Name           3 12:40" with
--- show_counts. Returns lines, jids per line, and which lines are unread.
+-- Chat list: "3 Name              12:40", or "● Name              12:40" with
+-- show_counts off. The count replaces the dot rather than sitting by the
+-- time, so the eye finds unread chats down one column. The column is as
+-- wide as the widest count shown, so a list of single digits keeps the
+-- dot's width. Counts from a history sync are approximate, so they stop at
+-- 99+. Returns lines, jids per line, which lines are unread, the byte span
+-- of each count and the display width of the left column.
 function M.chat_list(chats, width, show_counts)
-  local lines, jids, unread = {}, {}, {}
+  local lines, jids, unread, counts = {}, {}, {}, {}
+  local marks, gutter = {}, 1
   for i, c in ipairs(chats) do
-    local mark = c.unread > 0 and "●" or " "
-    local right = M.short_time(c.last_ts)
-    if show_counts and c.unread > 0 then
-      right = c.unread .. " " .. right
+    if c.unread <= 0 then
+      marks[i] = ""
+    elseif show_counts then
+      marks[i] = c.unread > 99 and "99+" or tostring(c.unread)
+    else
+      marks[i] = "●"
     end
-    local name_width = math.max(4, width - 2 - #right - 1)
-    lines[i] = mark .. " " .. pad_right(text.name(c.name ~= "" and c.name or c.jid), name_width) .. " " .. right
+    gutter = math.max(gutter, vim.fn.strdisplaywidth(marks[i]))
+  end
+  for i, c in ipairs(chats) do
+    local mark = marks[i]
+    local pad = string.rep(" ", gutter - vim.fn.strdisplaywidth(mark))
+    local right = M.short_time(c.last_ts)
+    local name_width = math.max(4, width - gutter - 1 - #right - 1)
+    lines[i] = pad .. mark .. " " .. pad_right(text.name(c.name ~= "" and c.name or c.jid), name_width) .. " " .. right
     jids[i] = c.jid
     unread[i] = c.unread > 0
+    if show_counts and mark ~= "" then
+      counts[i] = { #pad, #pad + #mark }
+    end
   end
-  return lines, jids, unread
+  return lines, jids, unread, counts, gutter
 end
 
 local function duration(seconds)

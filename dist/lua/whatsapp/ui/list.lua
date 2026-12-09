@@ -198,7 +198,7 @@ function M.render()
   local buf = M.ensure_buf()
   local width = S.text_width("list", S.opts.list_width)
   local chats = M.visible_chats()
-  local lines, jids, unread = format.chat_list(chats, width, S.opts.unread_count)
+  local lines, jids, unread, counts, gutter = format.chat_list(chats, width, S.opts.unread_count)
 
   -- Row 1 is the filter line, or the way back out of the archived view.
   -- The key leads in Special like every other hint; the active chip is bold
@@ -237,14 +237,15 @@ function M.render()
   end
   if S.filter == "all" and archived > 0 then
     local count = tostring(archived)
-    table.insert(lines, 2, "  " .. string.format("%-" .. math.max(4, width - 3 - #count) .. "s", "Archived") .. " " .. count)
+    local indent = string.rep(" ", gutter + 1)
+    table.insert(lines, 2, indent .. string.format("%-" .. math.max(4, width - #indent - 1 - #count) .. "s", "Archived") .. " " .. count)
     table.insert(jids, 2, false)
     table.insert(unread, 2, false)
     archived_row = 2
   end
   first_row = (archived_row or 1) + 1
   if #chats == 0 then
-    lines[first_row] = "  " .. empty
+    lines[first_row] = string.rep(" ", gutter + 1) .. empty
   end
 
   M.update_bar()
@@ -272,6 +273,13 @@ function M.render()
   for i, jid in ipairs(jids) do
     if unread[i] then
       vim.api.nvim_buf_set_extmark(buf, ns, i - 1, 0, { line_hl_group = "WhatsAppUnread" })
+      -- counts is indexed by chat, and chats start at first_row. Special
+      -- sets the number apart from the name, as the phone's badge does; the
+      -- priority puts it above the row's own highlight.
+      local span = counts[i - first_row + 1]
+      if span then
+        vim.api.nvim_buf_set_extmark(buf, ns, i - 1, span[1], { end_col = span[2], hl_group = "Special", priority = 4200 })
+      end
     elseif jid == S.current then
       vim.api.nvim_buf_set_extmark(buf, ns, i - 1, 0, { line_hl_group = "WhatsAppCurrent" })
     end
