@@ -21,9 +21,10 @@ demo: build # Open the plugin from this checkout against a synthetic account (FI
 	WHATSAPP_FIXTURE=$(FIXTURE) WHATSAPP_FIXTURE_PACE=$(PACE) nvim --clean -u $(CURDIR)/dist/test/demo.lua +WhatsApp
 
 .PHONY: demo-svg
-demo-svg: build # Record docs/demo.svg from the real plugin (needs pip install pyte).
-	python3 docs/demo/record.py
-	python3 docs/demo/render.py
+demo-svg: build # Record the README demo and screenshots in docs/ from the real plugin (needs pip install pyte).
+	for s in demo splash chat media; do \
+		python3 docs/demo/record.py docs/demo/$$s.json && python3 docs/demo/render.py docs/demo/$$s.json || exit 1; \
+	done
 
 .PHONY: test
 test: # Run the Go and Lua test suites.

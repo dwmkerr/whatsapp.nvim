@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Record the README demo from the real plugin.
 
-    python3 docs/demo/record.py [script.json] [frames.json]
+    python3 docs/demo/record.py docs/demo/<name>.json
 
-Runs bash and Neovim in a pseudo-terminal against docs/demo/fixture.json,
-plays the beats in script.json and saves every screen it sees, with colours,
-to frames.json. render.py turns that into docs/demo.svg.
+Runs bash and Neovim in a pseudo-terminal against the script's fixture,
+plays its beats and saves every screen it sees, with colours, to
+docs/demo/<name>.frames.json. render.py turns that into docs/<name>.svg.
 
 Frames carry the script's time, not the wall clock: the plugin is real, the
 pacing is directed. A beat waits for the screen to settle before the next
@@ -143,8 +143,10 @@ def local_zone(hour):
 
 
 def main():
-    script_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "script.json")
-    out_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "frames.json")
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    script_path = sys.argv[1]
+    out_path = os.path.splitext(script_path)[0] + ".frames.json"
     script = json.load(open(script_path))
     cols, rows = script["cols"], script["rows"]
 
