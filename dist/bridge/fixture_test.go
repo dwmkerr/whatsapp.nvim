@@ -293,6 +293,8 @@ func TestFixtureRejectsMistakesAtLoad(t *testing.T) {
 		"duplicate id":    `{"me":{"phone":"447700900000"},"events":[{"type":"message","chat":"1@s.whatsapp.net","id":"A"},{"type":"message","chat":"1@s.whatsapp.net","id":"A"}]}`,
 		"bad time":        `{"me":{"phone":"447700900000"},"events":[{"type":"message","chat":"1@s.whatsapp.net","at":"yesterday"}]}`,
 		"no me":           `{"events":[]}`,
+		"typing state":    `{"me":{"phone":"447700900000"},"events":[{"type":"typing","chat":"1@s.whatsapp.net","state":"waving"}]}`,
+		"typing from me":  `{"me":{"phone":"447700900000"},"events":[{"type":"typing","chat":"1@s.whatsapp.net","from":"me"}]}`,
 	}
 	for name, body := range cases {
 		path := filepath.Join(t.TempDir(), "fx.json")
@@ -477,4 +479,17 @@ func names(by map[string]Chat) []string {
 		out = append(out, n)
 	}
 	return out
+}
+
+func TestFixtureTypingReachesTheEditor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fx.json")
+	body := `{"me":{"phone":"447700900000"},"contacts":[{"jid":"447700900101@s.whatsapp.net","name":"Ada"}],
+		"events":[{"type":"typing","chat":"447700900101@s.whatsapp.net"}]}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out := replayFixture(t, path)
+	if !strings.Contains(out.String(), `"event":"typing"`) || !strings.Contains(out.String(), `"state":"composing"`) {
+		t.Errorf("a typing event reaches the editor as the phone's would: %s", out.String())
+	}
 }
