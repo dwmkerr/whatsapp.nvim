@@ -1,0 +1,412 @@
+{
+  "me": {
+    "phone": "447700900000",
+    "name": "Dave"
+  },
+  "contacts": [
+    {
+      "jid": "447700900200@s.whatsapp.net",
+      "name": "Michelle"
+    },
+    {
+      "jid": "447700900202@s.whatsapp.net",
+      "name": "Christian"
+    },
+    {
+      "jid": "447700900203@s.whatsapp.net",
+      "name": "Vic"
+    },
+    {
+      "jid": "447700900204@s.whatsapp.net",
+      "name": "Ed"
+    },
+    {
+      "jid": "447700900205@s.whatsapp.net",
+      "name": "Dave"
+    },
+    {
+      "jid": "447700900206@s.whatsapp.net",
+      "name": "Stuart"
+    },
+    {
+      "jid": "447700900207@s.whatsapp.net",
+      "name": "Michael"
+    },
+    {
+      "jid": "447700900208@s.whatsapp.net",
+      "name": "Daniel"
+    },
+    {
+      "jid": "447700900209@s.whatsapp.net",
+      "name": "Alexander"
+    },
+    {
+      "jid": "447700900210@s.whatsapp.net",
+      "name": "Jeff"
+    },
+    {
+      "jid": "447700900211@s.whatsapp.net",
+      "name": "Judith"
+    },
+    {
+      "jid": "447700900212@s.whatsapp.net",
+      "name": "Jan"
+    },
+    {
+      "jid": "447700900213@s.whatsapp.net",
+      "name": "Tom"
+    },
+    {
+      "jid": "447700900214@s.whatsapp.net",
+      "name": "Levins"
+    },
+    {
+      "jid": "447700900215@s.whatsapp.net",
+      "name": "Chris"
+    },
+    {
+      "jid": "447700900216@s.whatsapp.net",
+      "name": "Robin"
+    },
+    {
+      "jid": "447700900217@s.whatsapp.net",
+      "name": "Nick"
+    }
+  ],
+  "groups": [
+    {
+      "jid": "120363400000000102@g.us",
+      "name": "Cybersecurity gubbins"
+    },
+    {
+      "jid": "120363400000000108@g.us",
+      "name": "Climbing"
+    },
+    {
+      "jid": "120363400000000110@g.us",
+      "name": "MDL"
+    },
+    {
+      "jid": "120363400000000119@g.us",
+      "name": "Homeground"
+    },
+    {
+      "jid": "120363400000000120@g.us",
+      "name": "Technical Shenanigans"
+    }
+  ],
+  "events": [
+    {
+      "type": "history",
+      "note": "The chats from the original README video, with unread counts invented for each unread chat.",
+      "progress": 100,
+      "delay_ms": 1500,
+      "conversations": [
+        {
+          "jid": "447700900200@s.whatsapp.net",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "M01",
+              "from": "me",
+              "text": "Hey Michelle",
+              "at": "-100s"
+            },
+            {
+              "id": "M02",
+              "from": "me",
+              "text": "I finally did it",
+              "at": "-90s"
+            },
+            {
+              "id": "M03",
+              "text": "What did you do?",
+              "at": "-80s"
+            },
+            {
+              "id": "M04",
+              "text": "You seem distracted",
+              "at": "-30s"
+            }
+          ]
+        },
+        {
+          "jid": "447700900202@s.whatsapp.net",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "C00",
+              "text": "See you then",
+              "at": "-2m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900203@s.whatsapp.net",
+          "unread": 2,
+          "messages": [
+            {
+              "id": "C01",
+              "text": "See you then",
+              "at": "-20m"
+            }
+          ]
+        },
+        {
+          "jid": "120363400000000102@g.us",
+          "unread": 14,
+          "messages": [
+            {
+              "id": "G02",
+              "from": "447700900202@s.whatsapp.net",
+              "text": "Anyone around?",
+              "at": "-28m"
+            }
+          ],
+          "name": "Cybersecurity gubbins"
+        },
+        {
+          "jid": "447700900204@s.whatsapp.net",
+          "unread": 1,
+          "messages": [
+            {
+              "id": "C03",
+              "text": "See you then",
+              "at": "-68m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900205@s.whatsapp.net",
+          "unread": 3,
+          "messages": [
+            {
+              "id": "C04",
+              "text": "See you then",
+              "at": "-69m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900206@s.whatsapp.net",
+          "unread": 1,
+          "messages": [
+            {
+              "id": "C05",
+              "text": "See you then",
+              "at": "-89m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900207@s.whatsapp.net",
+          "unread": 1,
+          "messages": [
+            {
+              "id": "C06",
+              "text": "See you then",
+              "at": "-103m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900208@s.whatsapp.net",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "C07",
+              "text": "See you then",
+              "at": "-155m"
+            }
+          ]
+        },
+        {
+          "jid": "120363400000000108@g.us",
+          "unread": 27,
+          "messages": [
+            {
+              "id": "G08",
+              "from": "447700900202@s.whatsapp.net",
+              "text": "Anyone around?",
+              "at": "-184m"
+            }
+          ],
+          "name": "Climbing"
+        },
+        {
+          "jid": "447700900209@s.whatsapp.net",
+          "unread": 1,
+          "messages": [
+            {
+              "id": "C09",
+              "text": "See you then",
+              "at": "-255m"
+            }
+          ]
+        },
+        {
+          "jid": "120363400000000110@g.us",
+          "unread": 5,
+          "messages": [
+            {
+              "id": "G10",
+              "from": "447700900202@s.whatsapp.net",
+              "text": "Anyone around?",
+              "at": "-339m"
+            }
+          ],
+          "name": "MDL"
+        },
+        {
+          "jid": "447700900210@s.whatsapp.net",
+          "unread": 1,
+          "messages": [
+            {
+              "id": "C11",
+              "text": "See you then",
+              "at": "-1300h"
+            }
+          ]
+        },
+        {
+          "jid": "447700900211@s.whatsapp.net",
+          "unread": 2,
+          "messages": [
+            {
+              "id": "C12",
+              "text": "See you then",
+              "at": "-1300h5m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900212@s.whatsapp.net",
+          "unread": 1,
+          "messages": [
+            {
+              "id": "C13",
+              "text": "See you then",
+              "at": "-1300h10m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900213@s.whatsapp.net",
+          "unread": 1,
+          "messages": [
+            {
+              "id": "C14",
+              "text": "See you then",
+              "at": "-1300h15m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900214@s.whatsapp.net",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "C15",
+              "text": "See you then",
+              "at": "-1300h20m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900215@s.whatsapp.net",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "C16",
+              "text": "See you then",
+              "at": "-1300h25m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900216@s.whatsapp.net",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "C17",
+              "text": "See you then",
+              "at": "-1300h30m"
+            }
+          ]
+        },
+        {
+          "jid": "447700900217@s.whatsapp.net",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "C18",
+              "text": "See you then",
+              "at": "-1300h35m"
+            }
+          ]
+        },
+        {
+          "jid": "120363400000000119@g.us",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "G19",
+              "from": "447700900202@s.whatsapp.net",
+              "text": "Anyone around?",
+              "at": "-1300h40m"
+            }
+          ],
+          "name": "Homeground"
+        },
+        {
+          "jid": "120363400000000120@g.us",
+          "unread": 0,
+          "messages": [
+            {
+              "id": "G20",
+              "from": "447700900202@s.whatsapp.net",
+              "text": "Anyone around?",
+              "at": "-1300h45m"
+            }
+          ],
+          "name": "Technical Shenanigans"
+        }
+      ]
+    },
+    {
+      "type": "offline_done",
+      "note": "The phone has sent everything it held, so the splash reads connected rather than syncing.",
+      "messages": 0
+    },
+    {
+      "type": "typing",
+      "note": "Michelle starts typing once the first message is sent. The recorder waits off camera for this, so the delay only has to outlast typing the message before it.",
+      "chat": "447700900200@s.whatsapp.net",
+      "delay_ms": 15000
+    },
+    {
+      "type": "message",
+      "note": "Her answer. at keeps it after the message it answers.",
+      "chat": "447700900200@s.whatsapp.net",
+      "id": "M06",
+      "text": "Whats vim",
+      "at": "17s",
+      "delay_ms": 1400
+    },
+    {
+      "type": "typing",
+      "note": "Typing again after the second message. The recorder waits off camera for this, so the delay only has to outlast typing the message before it.",
+      "chat": "447700900200@s.whatsapp.net",
+      "delay_ms": 30000
+    },
+    {
+      "type": "message",
+      "note": "Her second answer.",
+      "chat": "447700900200@s.whatsapp.net",
+      "id": "M07",
+      "text": "I’m happy you’re happy",
+      "at": "48s",
+      "delay_ms": 1400
+    }
+  ]
+}

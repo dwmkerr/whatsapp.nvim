@@ -60,6 +60,8 @@ type fixtureName struct {
 //	group_change     chat, from, subject, join, leave: someone changed a group
 //	                 we are in. subject is the new one, "" when removed.
 //	joined_group     chat, from, name, members: we were added to a new group
+//	typing           chat, from, state, media: someone starts or stops typing
+//	                 (state composing or paused; media audio while recording)
 type fixtureEvent struct {
 	Type    string `json:"type"`
 	Note    string `json:"note,omitempty"`     // why the event is in the dataset, e.g. the issue it reproduces
@@ -78,6 +80,7 @@ type fixtureEvent struct {
 	Name       string   `json:"name,omitempty"`
 	Members    []string `json:"members,omitempty"`
 	JoinedOnly bool     `json:"joined_only,omitempty"`
+	State      string   `json:"state,omitempty"`
 	// Subject is a pointer because removing a group's subject sends an
 	// empty one, which must not read as "unchanged".
 	Subject  *string  `json:"subject,omitempty"`
@@ -476,6 +479,33 @@ func (fx *fixture) build(e fixtureEvent, n int) (interface{}, error) {
 			MessageIDs:    ids,
 			Timestamp:     ts,
 			Type:          types.ReceiptTypeRead,
+		}, nil
+	case "typing":
+		chat, err := parseFixtureJID(e.Chat)
+		if err != nil {
+			return nil, err
+		}
+		sender, fromMe, err := fx.sender(chat, e.From)
+		if err != nil {
+			return nil, err
+		}
+		if fromMe {
+			return nil, fmt.Errorf("typing comes from someone else")
+		}
+		state := types.ChatPresence(e.State)
+		if state == "" {
+			state = types.ChatPresenceComposing
+		}
+		if state != types.ChatPresenceComposing && state != types.ChatPresencePaused {
+			return nil, fmt.Errorf("typing state %q is not composing or paused", e.State)
+		}
+		if e.Media != "" && e.Media != string(types.ChatPresenceMediaAudio) {
+			return nil, fmt.Errorf("typing media %q is not audio", e.Media)
+		}
+		return &events.ChatPresence{
+			MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsGroup: chat.Server == types.GroupServer},
+			State:         state,
+			Media:         types.ChatPresenceMedia(e.Media),
 		}, nil
 	case "offline_preview":
 		return &events.OfflineSyncPreview{Messages: e.Messages, Total: e.Messages}, nil
