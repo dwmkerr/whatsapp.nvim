@@ -13,7 +13,7 @@ one, so a slow machine records the same film as a fast one.
 
 Needs pyte (pip install pyte) and a built bridge (make build).
 """
-import fcntl, json, os, pty, re, select, struct, sys, termios, time
+import fcntl, json, os, pty, re, select, struct, subprocess, sys, tempfile, termios, time
 
 try:
     import pyte
@@ -55,10 +55,10 @@ class Stream(pyte.ByteStream):
 
 
 class Session:
-    def __init__(self, cols, rows, env):
+    def __init__(self, cols, rows, env, cwd):
         pid, fd = pty.fork()
         if pid == 0:
-            os.chdir(ROOT)
+            os.chdir(cwd)
             os.execvpe("bash", ["bash", "--noprofile", "--norc"], env)
         fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         self.pid, self.fd = pid, fd
@@ -160,9 +160,22 @@ def main():
         "WHATSAPP_FIXTURE": os.path.join(HERE, script.get("fixture", "fixture.json")),
         "PS1": script["prompt"],
     }
-    s = Session(cols, rows, env)
+    if script.get("config") == "user":
+        # Your own Neovim, which must load the plugin from this checkout. The
+        # setup call after your config points it at the fixture and a store
+        # of its own, away from your real account's. It runs in
+        # an empty repository on main so a statusline that shows the branch
+        # shows main, whatever branch the checkout is on.
+        cwd = tempfile.mkdtemp(prefix="whatsapp-demo-")
+        subprocess.run(["git", "init", "-q", "-b", "main", cwd], check=True)
+        setup = "lua require('whatsapp').setup(vim.tbl_extend('force', require('whatsapp.state').opts or {}, " \
+                "{ fixture = vim.env.WHATSAPP_FIXTURE, store = vim.fn.tempname(), images = { mode = 'tag' } }))"
+        vi = f'nvim -c "{setup}"'
+    else:
+        cwd, vi = ROOT, f"nvim --clean -u {ROOT}/dist/test/demo.lua"
+    s = Session(cols, rows, env, cwd)
     s.settle()
-    s.send(f"vi() {{ nvim --clean -u {ROOT}/dist/test/demo.lua; }}; clear\n")
+    s.send(f"vi() {{ {vi}; }}; clear\n")
     s.settle()
 
     frames, t = [], 0.0
@@ -189,7 +202,22 @@ def main():
             t += beat.get("dt", 0.15)
             shot()
         if "until" in beat:
+            # Off camera: the film does not wait while the bridge does.
             s.until(beat["until"], beat.get("timeout", 30))
+            shot()
+        if "watch" in beat:
+            # On camera, in real time, so animations like the typing dots
+            # play at their own speed.
+            start, last = time.time(), t
+            while beat["watch"] not in s.text():
+                if time.time() - start > beat.get("timeout", 30):
+                    raise RuntimeError(f"{beat['watch']!r} did not appear\n{s.text()}")
+                if s.pump(0.05):
+                    s.settle(quiet=0.03, limit=0.3)
+                    t = last + time.time() - start
+                    shot()
+            s.settle()
+            t = last + time.time() - start
             shot()
         if "hold" in beat:
             # Anything that changes during a hold (a reply arriving) shows

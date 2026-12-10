@@ -1,39 +1,61 @@
 {
-  "cols": 104,
+  "cols": 92,
   "rows": 26,
   "hour": 14,
+  "config": "user",
   "prompt": "\\[\\e[1m\\]dwmkerr\\[\\e[0m\\] \\[\\e[34m\\]~/repos/whatsapp.nvim\\[\\e[0m\\] \\[\\e[4;32m\\]main\\[\\e[0m\\]\\n% ",
+  "theme": {
+    "note": "Ghostty with the One Dark palette, as on the maintainer's machine.",
+    "font": "Monaco",
+    "fg": "abb2bf",
+    "bg": "21252b",
+    "cursor": "abb2bf",
+    "palette": [
+      "21252b",
+      "e06c75",
+      "98c379",
+      "e5c07b",
+      "61afef",
+      "c678dd",
+      "56b6c2",
+      "abb2bf",
+      "767676",
+      "e06c75",
+      "98c379",
+      "e5c07b",
+      "61afef",
+      "c678dd",
+      "56b6c2",
+      "d7dae1"
+    ]
+  },
   "beats": [
     {
       "hold": 0.8
     },
     {
       "type": "vi",
-      "cps": 5
+      "cps": 6
     },
     {
       "keys": "\r",
-      "until": "Nvim is open source",
+      "until": "NVIM v",
       "dt": 0.3
     },
     {
-      "hold": 1.0
+      "hold": 0.8
     },
     {
       "type": ":WhatsApp",
-      "cps": 9
+      "cps": 12
     },
     {
       "keys": "\r",
       "dt": 0.3
     },
     {
-      "until": "connected",
-      "hold": 0.4
-    },
-    {
       "until": "13 unread",
-      "hold": 3.0
+      "hold": 2.8
     },
     {
       "keys": "i",
@@ -41,33 +63,36 @@
       "dt": 0.3
     },
     {
-      "hold": 0.8
+      "hold": 0.6
     },
     {
       "type": "I finally made whatsapp in vim",
-      "cps": 13
+      "cps": 18
     },
     {
-      "hold": 0.5
+      "hold": 0.3
     },
     {
       "keys": "\u001b",
-      "dt": 0.4
+      "dt": 0.3
     },
     {
       "type": ":w",
-      "cps": 6
+      "cps": 8
     },
     {
       "keys": "\r",
       "dt": 0.2
     },
     {
-      "hold": 1.2
+      "hold": 0.5
     },
     {
-      "until": "Whats vim",
-      "hold": 2.0
+      "until": "│ ·"
+    },
+    {
+      "watch": "Whats vim",
+      "hold": 1.0
     },
     {
       "keys": "i",
@@ -75,44 +100,32 @@
     },
     {
       "type": "like the only thing i like about computing any more",
-      "cps": 13
+      "cps": 18
     },
     {
-      "hold": 0.5
+      "hold": 0.3
     },
     {
       "keys": "\u001b",
-      "dt": 0.4
+      "dt": 0.3
     },
     {
       "type": ":w",
-      "cps": 6
+      "cps": 8
     },
     {
       "keys": "\r",
       "dt": 0.2
     },
     {
-      "hold": 1.5
+      "hold": 0.5
     },
     {
-      "until": "happy you",
-      "hold": 4.0
-    }
-  ],
-  "camera": [
+      "until": "│ ·"
+    },
     {
-      "at": 4.6,
-      "zoom": 1.8,
-      "cols": [
-        0,
-        33
-      ],
-      "rows": [
-        0,
-        14
-      ],
-      "hold": 1.5
+      "watch": "happy you",
+      "hold": 3.5
     }
   ]
 }

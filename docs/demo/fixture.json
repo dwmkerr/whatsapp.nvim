@@ -98,7 +98,7 @@
   "events": [
     {
       "type": "history",
-      "note": "The chats from the README demo, with unread counts invented for each unread chat.",
+      "note": "The chats from the original README video, with unread counts invented for each unread chat.",
       "progress": 100,
       "delay_ms": 1500,
       "conversations": [
@@ -127,11 +127,6 @@
               "id": "M04",
               "text": "You seem distracted",
               "at": "-30s"
-            },
-            {
-              "id": "M05",
-              "text": "…",
-              "at": "-10s"
             }
           ]
         },
@@ -379,22 +374,39 @@
       ]
     },
     {
-      "type": "message",
-      "note": "Michelle answers the first message. The recorder waits for it, so the delay only has to outlast the typing; at keeps it after the message it answers.",
+      "type": "offline_done",
+      "note": "The phone has sent everything it held, so the splash reads connected rather than syncing.",
+      "messages": 0
+    },
+    {
+      "type": "typing",
+      "note": "Michelle starts typing once the first message is sent. The recorder waits off camera for this, so the delay only has to outlast typing the message before it.",
       "chat": "447700900200@s.whatsapp.net",
-      "id": "M06",
-      "text": "Whats vim",
-      "at": "13s",
-      "delay_ms": 12000
+      "delay_ms": 15000
     },
     {
       "type": "message",
-      "note": "Michelle answers the second message.",
+      "note": "Her answer. at keeps it after the message it answers.",
+      "chat": "447700900200@s.whatsapp.net",
+      "id": "M06",
+      "text": "Whats vim",
+      "at": "17s",
+      "delay_ms": 1400
+    },
+    {
+      "type": "typing",
+      "note": "Typing again after the second message. The recorder waits off camera for this, so the delay only has to outlast typing the message before it.",
+      "chat": "447700900200@s.whatsapp.net",
+      "delay_ms": 30000
+    },
+    {
+      "type": "message",
+      "note": "Her second answer.",
       "chat": "447700900200@s.whatsapp.net",
       "id": "M07",
       "text": "I’m happy you’re happy",
-      "at": "25s",
-      "delay_ms": 12000
+      "at": "48s",
+      "delay_ms": 1400
     }
   ]
 }

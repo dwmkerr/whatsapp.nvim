@@ -21,11 +21,24 @@ FONT = 15
 PAD, BAR = 14, 30       # window padding and title bar
 EASE = 0.7              # seconds for the camera to move
 
-# Neovim's default colours, used for cells that keep the terminal default
-# (the shell prompt) so the shell and Neovim share one background.
-FG, BG = "e0e2ea", "14161b"
-NAMED = {"blue": "a6dbff", "green": "b3f6c0", "red": "ffc0b9", "yellow": "fce094",
-         "cyan": "8cf8f7", "magenta": "ffcaff", "white": "eef1f8", "black": "07080d"}
+# The terminal's own colours, for cells that keep the default or use one of
+# the 16 ANSI colours. script.json's theme replaces them; these are Neovim's
+# defaults, so a demo recorded with --clean still looks right without one.
+FG, BG, CURSOR = "e0e2ea", "14161b", "e0e2ea"
+FONTS = 'ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace'
+ANSI = ["black", "red", "green", "brown", "blue", "magenta", "cyan", "white"]
+NAMED = dict(zip(ANSI + ["bright" + a for a in ANSI],
+                 ["07080d", "ffc0b9", "b3f6c0", "fce094", "a6dbff", "ffcaff", "8cf8f7", "eef1f8"] * 2))
+
+
+def apply_theme(theme):
+    global FG, BG, CURSOR, FONTS
+    FG, BG = theme.get("fg", FG), theme.get("bg", BG)
+    CURSOR = theme.get("cursor", FG)
+    if "palette" in theme:
+        NAMED.update(zip(ANSI + ["bright" + a for a in ANSI], theme["palette"]))
+    if "font" in theme:
+        FONTS = f'"{theme["font"]}",{FONTS}'
 
 
 def colour(c, default):
@@ -54,6 +67,10 @@ def row_svg(y, runs):
             fill = colour(fg, FG)
             if fill != FG:
                 attrs.append(f'fill="#{fill}"')
+            if bold:
+                # Terminals fake bold for fonts without one, such as Monaco;
+                # browsers do not, so a thin outline stands in.
+                attrs.append(f'stroke="#{fill}" stroke-width="0.4"')
             cls = ("b" if bold else "") + ("i" if italic else "") + ("u" if underline else "")
             if cls:
                 attrs.append(f'class="{cls}"')
@@ -65,7 +82,7 @@ def row_svg(y, runs):
 def cursor_svg(cur, frame):
     x, y, shape = cur
     if shape == "bar":
-        return f'<rect x="{x * CW}" y="{y * CH + 1}" width="2" height="{CH - 2}" fill="#{FG}"/>'
+        return f'<rect x="{x * CW}" y="{y * CH + 1}" width="2" height="{CH - 2}" fill="#{CURSOR}"/>'
     # A block cursor shows the cell's character in the background colour.
     ch, col = " ", 0
     for run in frame["rows"][y]:
@@ -74,7 +91,7 @@ def cursor_svg(cur, frame):
             break
         col += len(run[0])
     text = "" if ch == " " else f'<text x="{x * CW}" y="{y * CH + 14}" fill="#{BG}">{escape(ch)}</text>'
-    return f'<rect x="{x * CW}" y="{y * CH}" width="{CW}" height="{CH}" fill="#{FG}"/>{text}'
+    return f'<rect x="{x * CW}" y="{y * CH}" width="{CW}" height="{CH}" fill="#{CURSOR}"/>{text}'
 
 
 def pct(t, total):
@@ -131,6 +148,7 @@ def main():
     data = json.load(open(frames_path))
     script = json.load(open(script_path))
     frames = data["frames"]
+    apply_theme(script.get("theme", {}))
     total = round(data["duration"] + script.get("tail", 0), 3)
     cols, rows = data["cols"], data["rows"]
     tw, th = cols * CW, rows * CH
@@ -178,7 +196,7 @@ def main():
 
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="whatsapp.nvim demo: open the chat list, see unread counts, open a chat and send two messages">
 <style>
-text{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:{FONT}px;white-space:pre}}
+text{{font-family:{FONTS};font-size:{FONT}px;white-space:pre}}
 .b,.bi,.bu,.biu{{font-weight:700}}.i,.bi,.iu,.biu{{font-style:italic}}.u,.bu,.iu,.biu{{text-decoration:underline}}
 {"".join(css)}
 {camera_css(script.get("camera", []), total, tw, th)}
