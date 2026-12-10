@@ -17,7 +17,34 @@ Point at another file with `make demo FIXTURE=path/to/file.json`, or set `fixtur
 
 ### Growing the dataset
 
-The dataset is meant to grow. When a bug comes from a real account, add the smallest set of events that reproduces it, with invented people, and say why in the event's `note`. Keep existing chats stable so earlier recordings stay comparable; add new people and chats rather than rewriting old ones. Then add a row to the edge case table in the [README](../README.md#synthetic-account).
+The dataset is meant to grow. When a bug comes from a real account, add the smallest set of events that reproduces it, with invented people, and say why in the event's `note`. Keep existing chats stable so earlier recordings stay comparable; add new people and chats rather than rewriting old ones. Then add a row to the table below.
+
+It covers these edge cases:
+
+| Edge case | In the dataset | Issue |
+| --- | --- | --- |
+| Unread counts from the phone's history sync | Ada, Boulder Wednesdays | |
+| Replies, including to a document and to a message older than the stored history | Ada, Boulder Wednesdays | [#34](https://github.com/dwmkerr/whatsapp.nvim/issues/34) |
+| Media: image, voice note, document, sticker | Boulder Wednesdays, Elin, Cleo | |
+| Chats archived on the phone, sent in history | Five-a-side Fridays, Allotment Society | [#30](https://github.com/dwmkerr/whatsapp.nvim/issues/30) |
+| Archived only in the app state full sync | Book Club | |
+| Archived on the phone while the plugin is open | Cleo | |
+| Marked unread on the phone, in history and in an app state full sync | Bram, Dev | [#29](https://github.com/dwmkerr/whatsapp.nvim/issues/29) |
+| Messages that arrived while offline, replayed one by one | Ada, Boulder Wednesdays, Five-a-side Fridays, Fitz | |
+| Read on the phone after the plugin connected | Ada | |
+| Group named only after its lookup failed during history | Ridge Walkers | [#36](https://github.com/dwmkerr/whatsapp.nvim/issues/36) |
+| Group named only by the joined-groups list | Harbour Swimmers | [#36](https://github.com/dwmkerr/whatsapp.nvim/issues/36) |
+| Group without a subject, named after its members | Ada, Bram & Gus | [#39](https://github.com/dwmkerr/whatsapp.nvim/issues/39) |
+| Edits: encrypted in a group, plain in a direct chat | Boulder Wednesdays, Ada | [#42](https://github.com/dwmkerr/whatsapp.nvim/issues/42) |
+| A photo or video sent in HD, which arrives twice | Boulder Wednesdays | [#43](https://github.com/dwmkerr/whatsapp.nvim/issues/43) |
+| A poll in the newest format | Boulder Wednesdays | [#44](https://github.com/dwmkerr/whatsapp.nvim/issues/44) |
+| Recent history shared with new group members, a notice with no text | Boulder Wednesdays | [#46](https://github.com/dwmkerr/whatsapp.nvim/issues/46) |
+| A saved contact whose history arrives named by their number | Elin | |
+| A saved contact whose history arrives named by their number with the middle digits hidden | Iris | [#59](https://github.com/dwmkerr/whatsapp.nvim/issues/59) |
+| A link long enough to wrap inside its bubble | Harbour Swimmers | [#63](https://github.com/dwmkerr/whatsapp.nvim/issues/63) |
+| A group renamed, a member added, and a new group joined while the plugin is open | Ridge Walkers, Ada, Bram & Gus, Quiz Night | [#41](https://github.com/dwmkerr/whatsapp.nvim/issues/41) |
+| A message only the phone may show, such as a one-time code | Parcelly | [#68](https://github.com/dwmkerr/whatsapp.nvim/issues/68) |
+| A message in the open chat while the terminal is in the background | Elin | [#25](https://github.com/dwmkerr/whatsapp.nvim/issues/25) |
 
 ### Format
 
@@ -58,14 +85,14 @@ In messages, `from` is `"me"`, a contact's JID, or empty for the other person in
 
 The bridge checks the whole file at startup and refuses unknown fields, event types and media, duplicate message ids and group messages without a sender. `TestSyntheticFixtureReplaysThroughTheBridge` replays the dataset on every `make test`.
 
-## README demo
+## README demo and screenshots
 
-`docs/demo.svg` is recorded from the real plugin, not drawn. `make demo-svg` runs bash and Neovim in a pseudo-terminal against [`docs/demo/fixture.json`](./demo/fixture.json), plays the beats in [`docs/demo/script.json`](./demo/script.json) and saves each screen with its colours. [`render.py`](./demo/render.py) turns those screens into an SVG that animates with CSS alone, so it plays inside an `<img>` on GitHub and stays sharp at any size. With `prefers-reduced-motion` it shows the last frame.
+`docs/demo.svg` and the screenshots in the README (`docs/splash.svg`, `docs/chat.svg`, `docs/media.svg`) are recorded from the real plugin, not drawn. `make demo-svg` runs bash and Neovim in a pseudo-terminal for each script in [`docs/demo/`](./demo/), plays its beats against its fixture and saves each screen with its colours. [`render.py`](./demo/render.py) turns those screens into an SVG that animates with CSS alone, so it plays inside an `<img>` on GitHub and stays sharp at any size. With `prefers-reduced-motion` it shows the last frame. A script with `"still": true` keeps only its last screen, for a screenshot.
 
-Re-record after a UI change. It needs `pip install pyte` and takes about 45 seconds, most of it waiting off camera for the fixture's replies.
+Re-record after a UI change. It needs `pip install pyte` and takes about a minute, most of it waiting off camera for the fixture's replies. `docs/images.png` shows pictures through the Kitty graphics protocol, which the recorder can't capture, so it is still a Ghostty screenshot.
 
 - **Beats**: `type` types text at `cps` characters a second, `keys` sends keys as they are, `until` waits off camera for text on screen and `hold` pauses. `watch` waits on camera in real time, so the typing dots animate at their own speed. Every other time in the SVG comes from the beats, not the clock, so a slow machine records the same film.
-- **Config**: `"config": "user"` runs your own Neovim, which must load the plugin from this checkout, with the fixture and a throwaway store set after your config. The committed demo uses the maintainer's config (airline, onedark). Use `"config": "clean"` for plain Neovim.
+- **Config**: `"config": "user"` runs your own Neovim, which must load the plugin from this checkout, with the fixture and a throwaway store set after your config. The committed recordings use the maintainer's config (airline, onedark). Use `"config": "clean"` for plain Neovim.
 - **Theme**: `theme` gives the terminal's colours and font, for cells that keep the terminal default: the shell, and anything a colourscheme leaves to the terminal.
-- **Camera**: each entry in `camera` eases in on a region of cells (`cols`, `rows`) at `at` seconds, holds for `hold` and eases out. The current demo has none.
-- **Chats**: the names and messages copy the original README video. The unread counts are invented. The clock is set to the afternoon whenever it is recorded, so times read like a working day.
+- **Camera**: each entry in `camera` eases in on a region of cells (`cols`, `rows`) at `at` seconds, holds for `hold` and eases out. None of the current scripts use it.
+- **Chats**: the demo's names and messages copy the original README video, with invented unread counts. The screenshots use the synthetic account. The clock is set to the afternoon whenever they are recorded, so times read like a working day.

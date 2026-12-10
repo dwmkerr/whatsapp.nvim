@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Turn frames.json from record.py into an animated SVG.
+"""Turn the screens record.py saved into an animated SVG.
 
-    python3 docs/demo/render.py [frames.json] [script.json] [out.svg]
+    python3 docs/demo/render.py docs/demo/<name>.json
+
+Reads docs/demo/<name>.frames.json and writes docs/<name>.svg. A script
+with "still": true renders only its last screen, for a screenshot.
 
 The SVG has no script, so it plays inside an <img> on GitHub. Every distinct
 version of a terminal row is drawn once and shown by a CSS animation during
@@ -22,7 +25,7 @@ PAD, BAR = 14, 30       # window padding and title bar
 EASE = 0.7              # seconds for the camera to move
 
 # The terminal's own colours, for cells that keep the default or use one of
-# the 16 ANSI colours. script.json's theme replaces them; these are Neovim's
+# the 16 ANSI colours. the script's theme replaces them; these are Neovim's
 # defaults, so a demo recorded with --clean still looks right without one.
 FG, BG, CURSOR = "e0e2ea", "14161b", "e0e2ea"
 FONTS = 'ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace'
@@ -142,12 +145,19 @@ def camera_css(moves, total, w, h):
 
 
 def main():
-    frames_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "frames.json")
-    script_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "script.json")
-    out_path = sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, "..", "demo.svg")
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    script_path = sys.argv[1]
+    stem = os.path.splitext(script_path)[0]
+    frames_path = stem + ".frames.json"
+    out_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(script_path))),
+                            os.path.basename(stem) + ".svg")
     data = json.load(open(frames_path))
     script = json.load(open(script_path))
     frames = data["frames"]
+    if script.get("still"):
+        data["duration"] = 1
+        frames = [dict(frames[-1], t=0)]
     apply_theme(script.get("theme", {}))
     total = round(data["duration"] + script.get("tail", 0), 3)
     cols, rows = data["cols"], data["rows"]
@@ -194,7 +204,7 @@ def main():
     # final screen shows.
     css.insert(0, "g[class^=a]{opacity:0}")
 
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="whatsapp.nvim demo: open the chat list, see unread counts, open a chat and send two messages">
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="{escape(script.get("label", "whatsapp.nvim"))}">
 <style>
 text{{font-family:{FONTS};font-size:{FONT}px;white-space:pre}}
 .b,.bi,.bu,.biu{{font-weight:700}}.i,.bi,.iu,.biu{{font-style:italic}}.u,.bu,.iu,.biu{{text-decoration:underline}}

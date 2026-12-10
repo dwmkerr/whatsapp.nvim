@@ -1,0 +1,76 @@
+{
+  "label": "A chat with replies, an edit and your own message",
+  "cols": 78,
+  "rows": 22,
+  "hour": 14,
+  "config": "user",
+  "still": true,
+  "fixture": "../../dist/test/fixtures/synthetic.json",
+  "prompt": "% ",
+  "theme": {
+    "note": "Ghostty with the One Dark palette, as on the maintainer's machine.",
+    "font": "Monaco",
+    "fg": "abb2bf",
+    "bg": "21252b",
+    "cursor": "abb2bf",
+    "palette": [
+      "21252b",
+      "e06c75",
+      "98c379",
+      "e5c07b",
+      "61afef",
+      "c678dd",
+      "56b6c2",
+      "abb2bf",
+      "767676",
+      "e06c75",
+      "98c379",
+      "e5c07b",
+      "61afef",
+      "c678dd",
+      "56b6c2",
+      "d7dae1"
+    ]
+  },
+  "beats": [
+    {
+      "type": "vi",
+      "cps": 20
+    },
+    {
+      "keys": "\r",
+      "until": "buffers"
+    },
+    {
+      "type": ":WhatsApp",
+      "cps": 30
+    },
+    {
+      "keys": "\r"
+    },
+    {
+      "until": "Ada Fenwick",
+      "timeout": 40
+    },
+    {
+      "until": "connected ·",
+      "timeout": 40
+    },
+    {
+      "type": "/Ada",
+      "cps": 30
+    },
+    {
+      "keys": "\r"
+    },
+    {
+      "keys": "\r",
+      "until": "edited",
+      "timeout": 40
+    },
+    {
+      "keys": ":noh\r",
+      "hold": 0.5
+    }
+  ]
+}

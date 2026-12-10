@@ -1,4 +1,5 @@
 {
+  "label": "whatsapp.nvim demo: open the chat list, see unread counts, open a chat and send two messages",
   "cols": 92,
   "rows": 26,
   "hour": 14,
