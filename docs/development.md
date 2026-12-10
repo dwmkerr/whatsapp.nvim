@@ -56,3 +56,13 @@ In messages, `from` is `"me"`, a contact's JID, or empty for the other person in
 `edit_of` makes a message an edit of an earlier one from the same sender, with `text` as the new content. `edit_kind` is `secret` (the default), encrypted with the original's secret as group edits arrive, or `plain`, a protocol message. The fixture stores the secret form's content unencrypted, because it has no keys. `hd_of` makes an image the HD copy of an earlier image. `poll` is a poll's question, sent in the newest poll format. `hidden` makes the message the stand-in linked devices get for one only the phone may show, such as a business's one-time code. `history_notice` makes the message the notice a member sends when they add people to a group and share recent history with them: `{ "to": [JIDs], "since": "-3h" }`, where `since` is when the shared history starts.
 
 The bridge checks the whole file at startup and refuses unknown fields, event types and media, duplicate message ids and group messages without a sender. `TestSyntheticFixtureReplaysThroughTheBridge` replays the dataset on every `make test`.
+
+## README demo
+
+`docs/demo.svg` is recorded from the real plugin, not drawn. `make demo-svg` runs bash and Neovim in a pseudo-terminal against [`docs/demo/fixture.json`](./demo/fixture.json), plays the beats in [`docs/demo/script.json`](./demo/script.json) and saves each screen with its colours. [`render.py`](./demo/render.py) turns those screens into an SVG that animates with CSS alone, so it plays inside an `<img>` on GitHub and stays sharp at any size. With `prefers-reduced-motion` it shows the last frame.
+
+Re-record after a UI change. It needs `pip install pyte` and takes about 30 seconds.
+
+- **Beats**: `type` types text at `cps` characters a second, `keys` sends keys as they are, `until` waits for text on screen and `hold` pauses. Times in the SVG come from the beats, not the clock, so a slow machine records the same film.
+- **Camera**: each entry in `camera` eases in on a region of cells (`cols`, `rows`) at `at` seconds, holds for `hold` and eases out.
+- **Chats**: the names and messages copy the original README video. The unread counts are invented. The clock is set to the afternoon whenever it is recorded, so times read like a working day.

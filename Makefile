@@ -20,6 +20,11 @@ PACE ?= 1
 demo: build # Open the plugin from this checkout against a synthetic account (FIXTURE=path, PACE=delay multiplier).
 	WHATSAPP_FIXTURE=$(FIXTURE) WHATSAPP_FIXTURE_PACE=$(PACE) nvim --clean -u $(CURDIR)/dist/test/demo.lua +WhatsApp
 
+.PHONY: demo-svg
+demo-svg: build # Record docs/demo.svg from the real plugin (needs pip install pyte).
+	python3 docs/demo/record.py
+	python3 docs/demo/render.py
+
 .PHONY: test
 test: # Run the Go and Lua test suites.
 	$(MAKE) -C dist test

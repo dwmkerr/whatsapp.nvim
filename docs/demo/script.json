@@ -1,0 +1,118 @@
+{
+  "cols": 104,
+  "rows": 26,
+  "hour": 14,
+  "prompt": "\\[\\e[1m\\]dwmkerr\\[\\e[0m\\] \\[\\e[34m\\]~/repos/whatsapp.nvim\\[\\e[0m\\] \\[\\e[4;32m\\]main\\[\\e[0m\\]\\n% ",
+  "beats": [
+    {
+      "hold": 0.8
+    },
+    {
+      "type": "vi",
+      "cps": 5
+    },
+    {
+      "keys": "\r",
+      "until": "Nvim is open source",
+      "dt": 0.3
+    },
+    {
+      "hold": 1.0
+    },
+    {
+      "type": ":WhatsApp",
+      "cps": 9
+    },
+    {
+      "keys": "\r",
+      "dt": 0.3
+    },
+    {
+      "until": "connected",
+      "hold": 0.4
+    },
+    {
+      "until": "13 unread",
+      "hold": 3.0
+    },
+    {
+      "keys": "i",
+      "until": "What did you do?",
+      "dt": 0.3
+    },
+    {
+      "hold": 0.8
+    },
+    {
+      "type": "I finally made whatsapp in vim",
+      "cps": 13
+    },
+    {
+      "hold": 0.5
+    },
+    {
+      "keys": "\u001b",
+      "dt": 0.4
+    },
+    {
+      "type": ":w",
+      "cps": 6
+    },
+    {
+      "keys": "\r",
+      "dt": 0.2
+    },
+    {
+      "hold": 1.2
+    },
+    {
+      "until": "Whats vim",
+      "hold": 2.0
+    },
+    {
+      "keys": "i",
+      "dt": 0.3
+    },
+    {
+      "type": "like the only thing i like about computing any more",
+      "cps": 13
+    },
+    {
+      "hold": 0.5
+    },
+    {
+      "keys": "\u001b",
+      "dt": 0.4
+    },
+    {
+      "type": ":w",
+      "cps": 6
+    },
+    {
+      "keys": "\r",
+      "dt": 0.2
+    },
+    {
+      "hold": 1.5
+    },
+    {
+      "until": "happy you",
+      "hold": 4.0
+    }
+  ],
+  "camera": [
+    {
+      "at": 4.6,
+      "zoom": 1.8,
+      "cols": [
+        0,
+        33
+      ],
+      "rows": [
+        0,
+        14
+      ],
+      "hold": 1.5
+    }
+  ]
+}
