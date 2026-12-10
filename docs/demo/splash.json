@@ -57,6 +57,7 @@
       "timeout": 40
     },
     {
+      "keys": ":echo\r",
       "hold": 0.5
     }
   ]

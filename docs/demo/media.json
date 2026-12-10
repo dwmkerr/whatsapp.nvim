@@ -72,7 +72,7 @@
       "keys": "[m[m[m"
     },
     {
-      "keys": ":noh\r",
+      "keys": ":noh | echo\r",
       "hold": 0.5
     }
   ]
