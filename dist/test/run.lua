@@ -437,6 +437,35 @@ return function()
   check(#link_marks > 1 and vim.iter(link_marks):all(function(mk) return mk[4].url == link end),
     "a wrapped link becomes terminal hyperlinks carrying the whole URL: " .. #link_marks)
   check(link_marks[1] and link_marks[1][4].hl_group == "WhatsAppLink", "links are underlined")
+
+  -- #72: a colourscheme whose String is its DiffAdd background (onedark)
+  -- would draw the name on an own bubble in the bubble's own colour.
+  table.insert(msgs, { id = "u2", chat_jid = "111@s.whatsapp.net", sender = "me", sender_name = "me",
+    text = "on my way", ts = 1760400260, from_me = true })
+  local function me_label_hl()
+    chat.render()
+    local row = vim.iter(ipairs(vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false)))
+      :find(function(_, l) return l:find("╭─ me ", 1, true) end)
+    local col = vim.api.nvim_buf_get_lines(S.bufs.chat, row - 1, row, false)[1]:find("me", 1, true) - 1
+    for _, mk in ipairs(vim.api.nvim_buf_get_extmarks(S.bufs.chat, vim.api.nvim_create_namespace("whatsapp_chat"),
+        { row - 1, 0 }, { row - 1, -1 }, { details = true })) do
+      if mk[3] == col then
+        return mk[4].hl_group
+      end
+    end
+  end
+  check(me_label_hl() == "WhatsAppMe", "the name on an own bubble keeps its colour when it reads well: " .. tostring(me_label_hl()))
+  local saved = { vim.api.nvim_get_hl(0, { name = "WhatsAppMe" }), vim.api.nvim_get_hl(0, { name = "WhatsAppBubbleMe" }) }
+  vim.api.nvim_set_hl(0, "WhatsAppMe", { fg = 0x98c379 })
+  vim.api.nvim_set_hl(0, "WhatsAppBubbleMe", { fg = 0x282c34, bg = 0x98c379 })
+  vim.api.nvim_exec_autocmds("ColorScheme", {})
+  local clash = me_label_hl()
+  check(clash and vim.api.nvim_get_hl(0, { name = clash, link = false }).fg == 0x282c34,
+    "the name on an own bubble takes the bubble's colour when its own would vanish: " .. tostring(clash))
+  vim.api.nvim_set_hl(0, "WhatsAppMe", saved[1])
+  vim.api.nvim_set_hl(0, "WhatsAppBubbleMe", saved[2])
+  vim.api.nvim_exec_autocmds("ColorScheme", {})
+  table.remove(msgs)
   local opened
   local real_open = vim.ui.open
   vim.ui.open = function(u) opened = u end

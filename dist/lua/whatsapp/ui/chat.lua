@@ -9,6 +9,54 @@ local ns_hint = vim.api.nvim_create_namespace("whatsapp_chat_hint")
 local typing_frame = 0
 local typing_start = nil -- 0-based line where the typing rows begin, nil when hidden
 
+-- WCAG contrast between two 0xRRGGBB colours.
+local function contrast(a, b)
+  local function luminance(rgb)
+    local function channel(c)
+      c = c / 255
+      return c <= 0.03928 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * channel(math.floor(rgb / 65536) % 256)
+      + 0.7152 * channel(math.floor(rgb / 256) % 256)
+      + 0.0722 * channel(rgb % 256)
+  end
+  local la, lb = luminance(a), luminance(b)
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05)
+end
+
+-- Own bubbles fill with DiffAdd, and a colourscheme may draw the name, time
+-- or a link in that same colour: onedark's String is its DiffAdd
+-- background. Text that would vanish takes the bubble's own foreground,
+-- keeping its weight and underline. Cached per colourscheme.
+local on_bubble_me = {}
+vim.api.nvim_create_autocmd("ColorScheme", {
+  callback = function()
+    on_bubble_me = {}
+  end,
+})
+
+local function readable_on_me(group)
+  if on_bubble_me[group] then
+    return on_bubble_me[group]
+  end
+  local get = function(name)
+    return vim.api.nvim_get_hl(0, { name = name, link = false })
+  end
+  local bubble, hl = get("WhatsAppBubbleMe"), get(group)
+  local result = group
+  if bubble.bg and hl.fg and contrast(hl.fg, bubble.bg) < 3 then
+    result = group .. "OnBubbleMe"
+    vim.api.nvim_set_hl(0, result, {
+      fg = bubble.fg or get("Normal").fg,
+      bold = hl.bold,
+      italic = hl.italic,
+      underline = hl.underline,
+    })
+  end
+  on_bubble_me[group] = result
+  return result
+end
+
 -- Rows for the typing indicator in the open chat, nil when there is none.
 local function typing_rows(width)
   local t = S.typing
@@ -453,8 +501,17 @@ function M.render(opts)
       end
     end
   end
+  local own = {}
+  for _, s in ipairs(spans) do
+    if s[4] == "WhatsAppBubbleMe" then
+      own[s[1]] = true
+    end
+  end
   for _, s in ipairs(spans) do
     local line, cs, ce, group = s[1], s[2], s[3], s[4]
+    if own[line] and group ~= "WhatsAppBubbleMe" then
+      group = readable_on_me(group)
+    end
     if ce == -1 then
       vim.api.nvim_buf_set_extmark(buf, ns, line, 0, { line_hl_group = group })
     else
@@ -465,7 +522,8 @@ function M.render(opts)
   -- URL that wrapping cut across rows, so every piece carries the whole one.
   link_rows = {}
   for _, l in ipairs(format.link_spans(lines, owners)) do
-    vim.api.nvim_buf_set_extmark(buf, ns, l[1], l[2], { end_col = l[3], url = l[4], hl_group = "WhatsAppLink" })
+    local group = own[l[1]] and readable_on_me("WhatsAppLink") or "WhatsAppLink"
+    vim.api.nvim_buf_set_extmark(buf, ns, l[1], l[2], { end_col = l[3], url = l[4], hl_group = group })
     local row = link_rows[l[1] + 1] or {}
     row[#row + 1] = { l[2], l[3], l[4] }
     link_rows[l[1] + 1] = row
