@@ -1,6 +1,6 @@
 # Agent notes
 
-Instructions for coding agents working in this repository. `CLAUDE.md` includes this file.
+Instructions for coding agents working in this repository. `.claude/CLAUDE.md` imports this file, to keep the repository root short.
 
 ## Layout
 
