@@ -160,6 +160,9 @@ def main():
         # Hides Neovim's warning about the unanswered background query.
         "NVIM_TEST": "1",
         "WHATSAPP_FIXTURE": os.path.join(HERE, script.get("fixture", "fixture.json")),
+        # Lets a script's beats load files that sit beside it, such as the
+        # stand-in QR code.
+        "WHATSAPP_DEMO": HERE,
         "PS1": script["prompt"],
     }
     if script.get("config") == "user":

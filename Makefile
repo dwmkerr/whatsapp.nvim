@@ -22,7 +22,7 @@ demo: build # Open the plugin from this checkout against a synthetic account (FI
 
 .PHONY: demo-svg
 demo-svg: build # Record the README demo and screenshots in docs/ from the real plugin (needs pip install pyte).
-	for s in demo splash chat media; do \
+	for s in demo splash qr chat media; do \
 		python3 docs/demo/record.py docs/demo/$$s.json && python3 docs/demo/render.py docs/demo/$$s.json || exit 1; \
 	done
 
