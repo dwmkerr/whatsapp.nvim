@@ -50,6 +50,10 @@ def colour(c, default):
     return NAMED.get(c, c)
 
 
+# Block element: (offset from the top of the cell, height).
+BLOCKS = {"█": (0, CH), "▀": (0, CH / 2), "▄": (CH / 2, CH / 2)}
+
+
 def row_svg(y, runs):
     """Background rects, then text, for one row."""
     parts, x = [], 0
@@ -61,25 +65,49 @@ def row_svg(y, runs):
         x += n
     x = 0
     for text, fg, bg, bold, italic, underline in runs:
-        n = len(text)
-        body = text.rstrip()
-        lead = len(body) - len(body.lstrip())
-        body = body.strip()
-        if body:
-            attrs = [f'x="{(x + lead) * CW}"', f'y="{y * CH + 14}"', f'textLength="{len(body) * CW}"']
-            fill = colour(fg, FG)
-            if fill != FG:
-                attrs.append(f'fill="#{fill}"')
-            if bold:
-                # Terminals fake bold for fonts without one, such as Monaco;
-                # browsers do not, so a thin outline stands in.
-                attrs.append(f'stroke="#{fill}" stroke-width="0.4"')
-            cls = ("b" if bold else "") + ("i" if italic else "") + ("u" if underline else "")
-            if cls:
-                attrs.append(f'class="{cls}"')
-            parts.append(f'<text {" ".join(attrs)}>{escape(body)}</text>')
-        x += n
+        fill = colour(fg, FG)
+        # Block elements become rectangles: a font's glyphs rarely fill the
+        # whole cell, which would stripe a QR code drawn with half blocks.
+        # Runs of the same block merge into one rectangle.
+        start = 0
+        for i in range(len(text) + 1):
+            ch = text[i] if i < len(text) else None
+            if ch in BLOCKS or ch is None:
+                parts.append(text_svg(x + start, y, text[start:i], fill, bold, italic, underline))
+                start = i + 1
+        i = 0
+        while i < len(text):
+            ch = text[i]
+            if ch in BLOCKS:
+                j = i
+                while j < len(text) and text[j] == ch:
+                    j += 1
+                top, height = BLOCKS[ch]
+                parts.append(f'<rect x="{(x + i) * CW}" y="{y * CH + top}" width="{(j - i) * CW}" height="{height}" fill="#{fill}"/>')
+                i = j
+            else:
+                i += 1
+        x += len(text)
     return "".join(parts)
+
+
+def text_svg(x, y, text, fill, bold, italic, underline):
+    body = text.rstrip()
+    lead = len(body) - len(body.lstrip())
+    body = body.strip()
+    if not body:
+        return ""
+    attrs = [f'x="{(x + lead) * CW}"', f'y="{y * CH + 14}"', f'textLength="{len(body) * CW}"']
+    if fill != FG:
+        attrs.append(f'fill="#{fill}"')
+    if bold:
+        # Terminals fake bold for fonts without one, such as Monaco;
+        # browsers do not, so a thin outline stands in.
+        attrs.append(f'stroke="#{fill}" stroke-width="0.4"')
+    cls = ("b" if bold else "") + ("i" if italic else "") + ("u" if underline else "")
+    if cls:
+        attrs.append(f'class="{cls}"')
+    return f'<text {" ".join(attrs)}>{escape(body)}</text>'
 
 
 def cursor_svg(cur, frame):

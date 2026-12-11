@@ -28,7 +28,7 @@ Or add it to your plugin manager yourself, see [Installation](#installation). Th
 
 <br clear="left">
 
-<img src="./docs/qr.png" align="left" width="66%" alt="The pairing QR code in the chat pane">
+<img src="./docs/qr.svg" align="left" width="66%" alt="The pairing QR code in the chat pane">
 
 `:WhatsApp login` shows a QR code. On your phone go to Settings > Linked Devices > Link a Device and scan it.
 
