@@ -41,6 +41,8 @@ Run `:WhatsApp login`, then go to WhatsApp > Settings > Linked Devices to scan t
 
 <br clear="left">
 
+![Pairing QR code in the chat pane](./docs/qr.png)
+
 ### Chats and messages
 
 <img src="./docs/chat.svg" align="left" width="66%" alt="A chat with replies, an edit and your own message">
