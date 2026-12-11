@@ -100,7 +100,7 @@ return function()
   local head_w, foot_w
   for _, l in ipairs(blines) do
     if l:find("╭─ Alice", 1, true) then head_w = vim.fn.strdisplaywidth(l) end
-    if l:find("22:13", 1, true) then foot_w = vim.fn.strdisplaywidth(l) end
+    if l:find(os.date("%H:%M", 1760390000), 1, true) then foot_w = vim.fn.strdisplaywidth(l) end
   end
   check(head_w == foot_w, "box header and footer have equal width")
   local me_head
