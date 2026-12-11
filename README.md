@@ -8,26 +8,13 @@ The first version was less than 200 bytes of Bash (see [`whatsapp.nvim.sh`](./wh
 
 ## Quickstart
 
-Install via your favourite plugin manager:
+Paste this into your coding agent:
 
-```vim
-" vim-plug
-Plug 'dwmkerr/whatsapp.nvim', { 'rtp': 'dist', 'do': 'make build' }
+```
+Install dwmkerr/whatsapp.nvim
 ```
 
-```lua
--- lazy.nvim
-{
-  "dwmkerr/whatsapp.nvim",
-  build = "make build",
-  config = function()
-    vim.opt.rtp:append(vim.fn.stdpath("data") .. "/lazy/whatsapp.nvim/dist")
-    require("whatsapp").setup()
-  end,
-}
-```
-
-Run `:WhatsApp login`, then go to WhatsApp > Settings > Linked Devices to scan the QR code and pair. Run `:WhatsApp` at any time to open the WhatsApp view, or start Neovim straight into it with `nvim +WhatsApp`.
+Or add it to your plugin manager yourself, see [Installation](#installation). Then run `:WhatsApp login` to pair with your phone.
 
 ## Features
 
@@ -37,11 +24,17 @@ Run `:WhatsApp login`, then go to WhatsApp > Settings > Linked Devices to scan t
 
 `:WhatsApp` opens the chat list, with the main shortcuts on the right.
 
-`:WhatsApp login` shows a QR code. On your phone go to Settings > Linked Devices > Link a Device and scan it. `:WhatsApp logout` unlinks the device and forgets the local session.
+`nvim +WhatsApp` starts Neovim straight into it.
 
 <br clear="left">
 
-![Pairing QR code in the chat pane](./docs/qr.png)
+<img src="./docs/qr.png" align="left" width="66%" alt="The pairing QR code in the chat pane">
+
+`:WhatsApp login` shows a QR code. On your phone go to Settings > Linked Devices > Link a Device and scan it.
+
+`:WhatsApp logout` unlinks the device and forgets the local session.
+
+<br clear="left">
 
 ### Chats and messages
 
@@ -84,6 +77,27 @@ See [Configuration](./docs/configuration.md#images) for the options, and for [SS
 ## Configuration
 
 There are various options available to customise WhatsApp, controlling how images are rendered, keyboard shortcuts, and more. Check the [Configuration](./docs/configuration.md) documentation for details.
+
+## Installation
+
+Install with your plugin manager. The build step compiles the bridge, so it needs Go and a C compiler.
+
+```vim
+" vim-plug
+Plug 'dwmkerr/whatsapp.nvim', { 'rtp': 'dist', 'do': 'make build' }
+```
+
+```lua
+-- lazy.nvim
+{
+  "dwmkerr/whatsapp.nvim",
+  build = "make build",
+  config = function()
+    vim.opt.rtp:append(vim.fn.stdpath("data") .. "/lazy/whatsapp.nvim/dist")
+    require("whatsapp").setup()
+  end,
+}
+```
 
 ## Contributing
 
