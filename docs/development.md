@@ -45,6 +45,7 @@ It covers these edge cases:
 | A group renamed, a member added, and a new group joined while the plugin is open | Ridge Walkers, Ada, Bram & Gus, Quiz Night | [#41](https://github.com/dwmkerr/whatsapp.nvim/issues/41) |
 | A message only the phone may show, such as a one-time code | Parcelly | [#68](https://github.com/dwmkerr/whatsapp.nvim/issues/68) |
 | A message in the open chat while the terminal is in the background | Elin | [#25](https://github.com/dwmkerr/whatsapp.nvim/issues/25) |
+| Right-to-left text: Hebrew and Arabic mixed with English, times, prices, brackets, a link, a caption, a reply and a paragraph that wraps; names in Hebrew | נועה שחר, ועד הבית | |
 
 ### Format
 

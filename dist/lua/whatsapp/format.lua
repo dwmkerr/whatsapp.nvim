@@ -2,6 +2,17 @@
 -- spans. Kept free of editor calls so they are easy to test.
 local M = {}
 local text = require("whatsapp.text")
+local bidi = require("whatsapp.bidi")
+
+-- A name, or a quoted snippet: cut to width in logical order first, so the
+-- end of the text is what goes, then put in display order on its own, so
+-- it never trades places with what stands beside it.
+local function label(s, width)
+  if width then
+    s = text.fit(s, math.max(0, width))
+  end
+  return bidi.visual(s)
+end
 
 local function pad_right(s, width)
   local len = vim.fn.strdisplaywidth(s)
@@ -50,7 +61,8 @@ function M.chat_list(chats, width, show_counts)
     local pad = string.rep(" ", gutter - vim.fn.strdisplaywidth(mark))
     local right = M.short_time(c.last_ts)
     local name_width = math.max(4, width - gutter - 1 - #right - 1)
-    lines[i] = pad .. mark .. " " .. pad_right(text.name(c.name ~= "" and c.name or c.jid), name_width) .. " " .. right
+    local name = label(text.name(c.name ~= "" and c.name or c.jid), name_width)
+    lines[i] = pad .. mark .. " " .. pad_right(name, name_width) .. " " .. right
     jids[i] = c.jid
     unread[i] = c.unread > 0
     if show_counts and mark ~= "" then
@@ -147,9 +159,9 @@ function M.quote_parts(sender, body, media, filename)
   return who, snippet
 end
 
--- The quote line inside a reply's bubble, or nil when there is nothing to
--- quote.
-function M.quote(m)
+-- What a reply's quote line says, "who · snippet", or nil when there is
+-- nothing to quote. Cut to width when given.
+function M.quote(m, width)
   if not m.quoted_id or m.quoted_id == "" then
     return nil
   end
@@ -157,36 +169,101 @@ function M.quote(m)
   if not snippet then
     return nil
   end
-  return who and (who .. " · " .. snippet) or snippet
+  local head = who and (label(who) .. " · ") or ""
+  if width and dw(head) >= width then
+    return text.fit(head, width)
+  end
+  return head .. label(snippet, width and (width - dw(head)))
 end
 
--- Word-wrap one paragraph to a display width. Words longer than the width
--- are split by character.
-local function wrap(text, width)
-  local out = {}
+-- Word-wrap text to a display width, paragraph by paragraph. Words longer
+-- than the width are split by character. first, when given, is the room
+-- left on the first line beside something already there (a media tag); an
+-- empty first line means nothing fitted beside it. Also returns each
+-- line's paragraph direction, "R" or "L", from its first strong letter.
+local function wrap(text, width, first)
+  local out, dirs = {}, {}
   for para in (text .. "\n"):gmatch("(.-)\n") do
-    local line = ""
+    local dir = bidi.direction(para) or "L"
+    local line, cap = "", first or width
+    first = nil
+    local function emit(l)
+      out[#out + 1] = l
+      dirs[#out] = dir
+      cap = width
+    end
     for word in para:gmatch("%S+") do
-      while dw(word) > width do
+      if line == "" and cap < width and dw(word) > cap then
+        emit("")
+      end
+      while dw(word) > cap do
         if line ~= "" then
-          out[#out + 1] = line
+          emit(line)
           line = ""
         end
-        out[#out + 1] = vim.fn.strcharpart(word, 0, width)
-        word = vim.fn.strcharpart(word, width)
+        emit(vim.fn.strcharpart(word, 0, cap))
+        word = vim.fn.strcharpart(word, cap)
       end
       if line == "" then
         line = word
-      elseif dw(line) + 1 + dw(word) <= width then
+      elseif dw(line) + 1 + dw(word) <= cap then
         line = line .. " " .. word
       else
-        out[#out + 1] = line
+        emit(line)
         line = word
       end
     end
-    out[#out + 1] = line
+    emit(line)
   end
-  return out
+  return out, dirs
+end
+
+-- The text of a message as rows: { lead, text, rtl }. lead is the media
+-- tag, kept left to right at the start of its rows; text is in logical
+-- order. The tag leads the first paragraph as before, and each paragraph
+-- keeps its own direction, as on the phone.
+local function body_rows(m, tag, width)
+  local rows = {}
+  local lead
+  if tag then
+    local tl = wrap(tag, width)
+    lead = table.remove(tl)
+    for _, l in ipairs(tl) do
+      rows[#rows + 1] = { lead = l, text = "" }
+    end
+  end
+  local body = m.text or ""
+  if lead and body == "" then
+    rows[#rows + 1] = { lead = lead, text = "" }
+    return rows
+  end
+  local lines, dirs = wrap(body, width, lead and (width - dw(lead) - 1))
+  for i, l in ipairs(lines) do
+    rows[#rows + 1] = { lead = i == 1 and lead or "", text = l, rtl = dirs[i] == "R" }
+  end
+  return rows
+end
+
+-- A row in display order, and the part of it before the text (the tag and
+-- its space), where a right-to-left row takes its padding.
+local function row_text(r)
+  local vis = bidi.visual(r.text, r.rtl and "R" or "L")
+  local before = r.lead
+  if r.lead ~= "" and vis ~= "" then
+    before = r.lead .. " "
+  end
+  return before .. vis, before
+end
+
+-- A row padded to width: left-aligned, or right-aligned when its
+-- paragraph is right-to-left and reordered here.
+local function aligned(r, width)
+  local s, before = row_text(r)
+  local gap = string.rep(" ", math.max(0, width - dw(s)))
+  if r.rtl and bidi.enabled then
+    return before .. gap .. s:sub(#before + 1)
+  end
+  return s .. gap
 end
 
 local function centered(text, width)
@@ -222,27 +299,21 @@ function M.bubbles(messages, is_group, width, image_cols)
       add(centered("── " .. os.date("%a %d %b %Y", m.ts) .. " ──", width), nil, "WhatsAppSeparator")
       last_day = day
     end
-    local who = text.fit(text.name(m.from_me and "me" or (m.sender_name ~= "" and m.sender_name or m.sender)), inner_max - 1)
+    local who = label(text.name(m.from_me and "me" or (m.sender_name ~= "" and m.sender_name or m.sender)), inner_max - 1)
     -- The phone marks an edited message beside its time.
     local time = (m.edited and "edited " or "") .. os.date("%H:%M", m.ts)
-    local body = m.text or ""
     local tag = media_tag(m)
-    if tag then
-      body = body ~= "" and (tag .. " " .. body) or tag
+    local quote = M.quote(m, inner_max - 2)
+    if quote then
+      quote = "↳ " .. quote
     end
-    local content = {}
-    local quote_lines = 0
-    local q = M.quote(m)
-    if q then
-      content[1] = text.fit("↳ " .. q, inner_max)
-      quote_lines = 1
-    end
-    for _, l in ipairs(wrap(body, inner_max)) do
-      content[#content + 1] = l
-    end
+    local rows = body_rows(m, tag, inner_max)
     local inner = math.min(inner_max, math.max(dw(who) + 2, #time + 2, 8))
-    for _, l in ipairs(content) do
-      inner = math.max(inner, dw(l))
+    if quote then
+      inner = math.max(inner, dw(quote))
+    end
+    for _, r in ipairs(rows) do
+      inner = math.max(inner, dw((row_text(r))))
     end
     local pic = image_cols and image_cols(m)
     if pic then
@@ -257,13 +328,15 @@ function M.bubbles(messages, is_group, width, image_cols)
     local head = indent .. "╭─ " .. who .. " " .. string.rep("─", inner - dw(who) - 1) .. "╮"
     local n = add(head, m, bubble, #indent)
     spans[#spans + 1] = { n - 1, #indent + #"╭─ ", #indent + #"╭─ " + #who, m.from_me and "WhatsAppMe" or "WhatsAppSender" }
-    for i, l in ipairs(content) do
-      local padded = l .. string.rep(" ", inner - dw(l))
-      local n2 = add(indent .. "│ " .. padded .. " │", m, bubble, #indent)
-      if i <= quote_lines then
-        spans[#spans + 1] = { n2 - 1, #indent + #"│ ", #indent + #"│ " + #l, "WhatsAppQuote" }
-      elseif tag and i == quote_lines + 1 then
-        spans[#spans + 1] = { n2 - 1, #indent + #"│ ", #indent + #"│ " + #tag, "WhatsAppMedia" }
+    local left = #indent + #"│ "
+    if quote then
+      local n2 = add(indent .. "│ " .. quote .. string.rep(" ", inner - dw(quote)) .. " │", m, bubble, #indent)
+      spans[#spans + 1] = { n2 - 1, left, left + #quote, "WhatsAppQuote" }
+    end
+    for _, r in ipairs(rows) do
+      local n2 = add(indent .. "│ " .. aligned(r, inner) .. " │", m, bubble, #indent)
+      if r.lead ~= "" then
+        spans[#spans + 1] = { n2 - 1, left, left + #r.lead, "WhatsAppMedia" }
       end
     end
     local foot_prefix = indent .. "╰" .. string.rep("─", inner - #time - 1) .. " "
@@ -278,7 +351,7 @@ end
 function M.typing_bubble(who, frame, width)
   local max_box = math.max(24, math.floor(width * 0.7))
   local inner_max = max_box - 4
-  who = text.fit(text.name(who), inner_max - 1)
+  who = label(text.name(who), inner_max - 1)
   local dots = string.rep("·", ((frame - 1) % 3) + 1)
   local inner = math.min(inner_max, math.max(dw(who) + 2, 8))
   return {
@@ -291,12 +364,41 @@ end
 -- Typing indicator for the lines layout: "Alice is typing..".
 function M.typing_line(who, frame, media)
   local verb = media == "audio" and "is recording audio" or "is typing"
-  return text.name(who) .. " " .. verb .. string.rep(".", ((frame - 1) % 3) + 1)
+  return label(text.name(who)) .. " " .. verb .. string.rep(".", ((frame - 1) % 3) + 1)
+end
+
+-- The lines layout leaves wrapping to the window, except for a paragraph
+-- with right-to-left text: each display line is reordered on its own, so
+-- it is wrapped here to room cells, and its lines are set flush right
+-- within the paragraph's block. lead is the media tag, for the first
+-- paragraph.
+local function plain_rows(body, lead, room)
+  local out = {}
+  for para in (body .. "\n"):gmatch("(.-)\n") do
+    if room and bidi.enabled and bidi.has_rtl(para) then
+      local wrapped, dirs = wrap(para, room, lead and (room - dw(lead) - 1))
+      local rows, block = {}, 0
+      for i, l in ipairs(wrapped) do
+        rows[i] = { lead = i == 1 and lead or "", text = l, rtl = dirs[i] == "R" }
+        block = math.max(block, dw((row_text(rows[i]))))
+      end
+      for _, r in ipairs(rows) do
+        out[#out + 1] = (aligned(r, block):gsub("%s+$", ""))
+      end
+    elseif lead then
+      out[#out + 1] = para ~= "" and (lead .. " " .. para) or lead
+    else
+      out[#out + 1] = para
+    end
+    lead = nil
+  end
+  return out
 end
 
 -- Conversation: returns lines, a message per line (nil for separators), and
--- highlight spans {line, col_start, col_end, group}.
-function M.conversation(messages, is_group)
+-- highlight spans {line, col_start, col_end, group}. width, the pane's,
+-- lets right-to-left paragraphs wrap before they are reordered.
+function M.conversation(messages, is_group, width)
   local lines, owners, spans = {}, {}, {}
   local last_day = nil
   local function add(text, owner)
@@ -307,8 +409,7 @@ function M.conversation(messages, is_group)
   for _, m in ipairs(messages) do
     local day = day_of(m.ts)
     if day ~= last_day then
-      local label = os.date("%a %d %b %Y", m.ts)
-      local n = add("── " .. label .. " ──", nil)
+      local n = add("── " .. os.date("%a %d %b %Y", m.ts) .. " ──", nil)
       spans[#spans + 1] = { n - 1, 0, -1, "WhatsAppSeparator" }
       last_day = day
     end
@@ -322,15 +423,12 @@ function M.conversation(messages, is_group)
     if not is_group and not m.from_me then
       who = m.sender_name ~= "" and m.sender_name or who
     end
-    who = text.name(who)
+    who = label(text.name(who))
     local prefix = time .. " " .. who .. ": "
-    local body = m.text or ""
     local tag = media_tag(m)
-    if tag then
-      body = body ~= "" and (tag .. " " .. body) or tag
-    end
+    local room = width and math.max(8, width - dw(prefix))
     local first, last = true, nil
-    for part in (body .. "\n"):gmatch("(.-)\n") do
+    for _, part in ipairs(plain_rows(m.text or "", tag, room)) do
       if first then
         local n = add(prefix .. part, m)
         spans[#spans + 1] = { n - 1, 0, #time, "WhatsAppTime" }
@@ -341,7 +439,7 @@ function M.conversation(messages, is_group)
         first = false
         last = n
       else
-        last = add(string.rep(" ", #prefix) .. part, m)
+        last = add(string.rep(" ", dw(prefix)) .. part, m)
       end
     end
     if m.edited then

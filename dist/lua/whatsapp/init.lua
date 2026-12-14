@@ -4,6 +4,7 @@ local list = require("whatsapp.ui.list")
 local chat = require("whatsapp.ui.chat")
 local compose = require("whatsapp.ui.compose")
 local display = require("whatsapp.text")
+local bidi = require("whatsapp.bidi")
 
 local M = {}
 
@@ -24,6 +25,7 @@ local defaults = {
   mark_read_on_view = true,
   default_reaction = "👍",
   layout = "bubbles", -- or "lines"
+  bidi = true, -- put right-to-left text in display order; false for terminals that do it themselves
   images = {
     mode = "auto", -- "auto" | "tag" | "kitty", see docs/configuration.md
     max_width = 60, -- cells; pictures fill the bubble up to this
@@ -78,7 +80,9 @@ local function queue_notification(chat_name)
   pending.count = pending.count + 1
   if not pending.seen[chat_name] then
     pending.seen[chat_name] = true
-    table.insert(pending.names, chat_name)
+    -- Each name in display order on its own, so two Hebrew names keep
+    -- their places in the list.
+    table.insert(pending.names, bidi.visual(chat_name))
   end
   if not pending.timer then
     pending.timer = vim.defer_fn(flush_notifications, 300)
@@ -626,6 +630,20 @@ local function confirm_open(path)
   end
 end
 
+-- The text as it was written, in logical order: the pane holds
+-- right-to-left text in display order, so a plain yank of it is reversed.
+function M.copy_message(m)
+  if not m then
+    return notify("no message under the cursor")
+  end
+  if (m.text or "") == "" then
+    return notify("this message has no text to copy")
+  end
+  vim.fn.setreg("+", m.text)
+  vim.fn.setreg('"', m.text)
+  notify("copied the message")
+end
+
 local function copy_path(path)
   vim.fn.setreg("+", path)
   vim.fn.setreg('"', path)
@@ -810,6 +828,7 @@ function M.ensure_compose()
     })
   end
   apply_win_opts("compose")
+  compose.update_direction()
   compose.update_winbar()
 end
 
@@ -1081,6 +1100,8 @@ end
 function M.setup(opts)
   S.opts = vim.tbl_deep_extend("force", defaults, opts or {})
   S.opts.bin = S.opts.bin or (plugin_root() .. "/bin/wa-bridge")
+  bidi.enabled = S.opts.bidi ~= false
+  require("whatsapp.ui.search").setup()
   define_highlights()
   vim.api.nvim_create_autocmd("ColorScheme", { callback = define_highlights })
   vim.api.nvim_create_autocmd("VimLeavePre", { callback = client.stop })
