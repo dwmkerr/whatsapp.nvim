@@ -531,7 +531,11 @@ function M.send_compose(jid)
     vim.bo[buf].modified = false
     return
   end
-  local params = { jid = jid, text = text }
+  local body, mentions = compose.mentions(jid, text)
+  local params = { jid = jid, text = body }
+  if #mentions > 0 then
+    params.mentions = mentions
+  end
   local reply = draft.reply_to
   if reply then
     params.reply_to = reply.id

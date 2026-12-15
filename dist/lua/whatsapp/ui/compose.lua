@@ -13,6 +13,69 @@ function M.draft(jid)
   return S.drafts[jid]
 end
 
+local function is_group(jid)
+  return jid:match("@g%.us$") ~= nil
+end
+
+-- Group members to mention, asked for once per draft. A failed request is
+-- asked again the next time "@" is typed.
+function M.load_members(jid)
+  local draft = M.draft(jid)
+  if not draft or draft.members or draft.loading_members or not is_group(jid) then
+    return
+  end
+  draft.loading_members = true
+  require("whatsapp.client").request("group.members", { jid = jid }, function(err, members)
+    draft.loading_members = false
+    if not err then
+      draft.members = members
+    end
+  end)
+end
+
+-- omnifunc for the compose buffer: "@" and the start of a name complete to
+-- a group member. Choosing one records who "@Name" means, for sending.
+function M.omnifunc(findstart, base)
+  local jid = vim.b.whatsapp_jid
+  if findstart == 1 then
+    local before = vim.api.nvim_get_current_line():sub(1, vim.fn.col(".") - 1)
+    local at = before:match("()@[^@%s]*$")
+    if not jid or not at or (at > 1 and not before:sub(at - 1, at - 1):match("[%s%(]")) then
+      return -3
+    end
+    return at - 1
+  end
+  local draft = M.draft(jid)
+  local query = base:sub(2):lower()
+  local items = {}
+  for _, m in ipairs(draft and draft.members or {}) do
+    if query == "" or m.name:lower():find(query, 1, true) then
+      items[#items + 1] = { word = "@" .. m.name, abbr = m.name, icase = 1, user_data = { whatsapp_mention = m.jid } }
+    end
+  end
+  return items
+end
+
+-- The text to send, with each chosen "@Name" still in it swapped for the
+-- "@<user>" WhatsApp expects, and the JIDs it mentions.
+function M.mentions(jid, body)
+  local draft = M.draft(jid)
+  local chosen = draft and draft.mentions or {}
+  local words = vim.tbl_keys(chosen)
+  -- Longest first, so "@Ana Rita" is not taken for "@Ana" and " Rita".
+  table.sort(words, function(a, b) return #a > #b end)
+  local jids = {}
+  for _, word in ipairs(words) do
+    local user = chosen[word]:match("^([^@]+)@")
+    local n
+    body, n = body:gsub(vim.pesc(word) .. "%f[^%w]", (("@" .. user):gsub("%%", "%%%%")))
+    if n > 0 then
+      jids[#jids + 1] = chosen[word]
+    end
+  end
+  return body, jids
+end
+
 function M.ensure_buf(jid)
   jid = jid or S.current
   local draft = M.draft(jid)
@@ -29,6 +92,7 @@ function M.ensure_buf(jid)
   vim.bo[buf].swapfile = false
   vim.bo[buf].filetype = "whatsapp-compose"
   draft.buf = buf
+  vim.b[buf].whatsapp_jid = jid
 
   local wa = require("whatsapp")
   vim.api.nvim_create_autocmd("BufWriteCmd", {
@@ -37,6 +101,28 @@ function M.ensure_buf(jid)
       wa.send_compose(jid)
     end,
   })
+  if is_group(jid) then
+    vim.bo[buf].omnifunc = "v:lua.require'whatsapp.ui.compose'.omnifunc"
+    M.load_members(jid)
+    -- omnifunc decides whether this "@" starts a mention, not the mapping:
+    -- with typeahead, as in a paste, the text before it is not in the buffer
+    -- yet. Inside a word, as in an email address, it completes nothing.
+    vim.keymap.set("i", "@", function()
+      M.load_members(jid)
+      return "@<C-x><C-o>"
+    end, { buffer = buf, expr = true, desc = "Mention someone" })
+    vim.api.nvim_create_autocmd("CompleteDone", {
+      buffer = buf,
+      callback = function()
+        local item = vim.v.completed_item
+        local data = type(item) == "table" and item.user_data
+        if type(data) == "table" and data.whatsapp_mention then
+          draft.mentions = draft.mentions or {}
+          draft.mentions[item.word] = data.whatsapp_mention
+        end
+      end,
+    })
+  end
   vim.keymap.set("n", "q", wa.cancel_reply, { buffer = buf, silent = true, desc = "Cancel reply" })
   vim.keymap.set("n", "g?", wa.toggle_help, { buffer = buf, silent = true, desc = "All keys" })
   vim.keymap.set("n", "<Tab>", function() wa.focus_next(1) end, { buffer = buf, silent = true, desc = "Next pane" })
@@ -64,6 +150,7 @@ function M.clear(jid)
   local buf = M.ensure_buf(jid)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
   vim.bo[buf].modified = false
+  M.draft(jid).mentions = nil
 end
 
 -- Cut s to at most width display cells, marking the cut with an ellipsis.
