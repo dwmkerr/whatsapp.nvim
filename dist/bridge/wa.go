@@ -662,7 +662,10 @@ func (w *WA) senderName(ctx context.Context, jid types.JID, pushName string, fro
 	return jid.User
 }
 
-func (w *WA) SendText(ctx context.Context, chatJID, text, replyTo string) (Message, error) {
+// SendText sends text, as a reply when replyTo is set. Each JID in mentions
+// must appear in text as "@<user>": that is what the phone replaces with the
+// name, and what makes WhatsApp notify the person mentioned.
+func (w *WA) SendText(ctx context.Context, chatJID, text, replyTo string, mentions []string) (Message, error) {
 	chat, err := types.ParseJID(chatJID)
 	if err != nil {
 		return Message{}, fmt.Errorf("bad jid: %w", err)
@@ -671,16 +674,19 @@ func (w *WA) SendText(ctx context.Context, chatJID, text, replyTo string) (Messa
 		return Message{}, errors.New("not connected")
 	}
 	msg := &waE2E.Message{}
-	if replyTo == "" {
+	if replyTo == "" && len(mentions) == 0 {
 		msg.Conversation = proto.String(text)
 	} else {
-		ctxInfo := &waE2E.ContextInfo{StanzaID: proto.String(replyTo)}
-		if q, err := w.store.GetMessage(chatJID, replyTo); err == nil {
-			ctxInfo.Participant = proto.String(q.Sender)
-			if q.raw != nil {
-				var qm waE2E.Message
-				if proto.Unmarshal(q.raw, &qm) == nil {
-					ctxInfo.QuotedMessage = &qm
+		ctxInfo := &waE2E.ContextInfo{MentionedJID: mentions}
+		if replyTo != "" {
+			ctxInfo.StanzaID = proto.String(replyTo)
+			if q, err := w.store.GetMessage(chatJID, replyTo); err == nil {
+				ctxInfo.Participant = proto.String(q.Sender)
+				if q.raw != nil {
+					var qm waE2E.Message
+					if proto.Unmarshal(q.raw, &qm) == nil {
+						ctxInfo.QuotedMessage = &qm
+					}
 				}
 			}
 		}
@@ -1471,6 +1477,36 @@ func joinNames(names []string) string {
 		return names[0]
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " & " + names[len(names)-1]
+}
+
+// GroupMembers lists who can be mentioned in a group: everyone but us, by
+// name. The JID is the one the group addresses them by, which is what a
+// mention has to carry.
+func (w *WA) GroupMembers(ctx context.Context, chatJID string) ([]map[string]string, error) {
+	jid, err := types.ParseJID(chatJID)
+	if err != nil {
+		return nil, fmt.Errorf("bad jid: %w", err)
+	}
+	if jid.Server != types.GroupServer {
+		return nil, errors.New("not a group")
+	}
+	g, err := w.groupInfo(ctx, jid)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]string{}
+	for _, p := range g.Members {
+		if w.isMe(p) {
+			continue
+		}
+		name := w.participantName(ctx, p)
+		if name == "" {
+			name = p.JID.User
+		}
+		out = append(out, map[string]string{"jid": p.JID.ToNonAD().String(), "name": name})
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]["name"]) < strings.ToLower(out[j]["name"]) })
+	return out, nil
 }
 
 func (w *WA) isMe(p types.GroupParticipant) bool {

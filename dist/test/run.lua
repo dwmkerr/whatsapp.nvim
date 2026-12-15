@@ -813,6 +813,61 @@ return function()
   vim.api.nvim_set_current_tabpage(other_tab)
   vim.cmd("tabclose")
 
+  -- Mentions: "@" in a group completes a member's name, and :w sends the
+  -- "@<user>" WhatsApp expects with the JIDs it mentions.
+  do
+    local client = require("whatsapp.client")
+    local compose = require("whatsapp.ui.compose")
+    local real, sent = client.request, nil
+    local group = "120363000000000001@g.us"
+    client.request = function(method, params, cb)
+      if method == "group.members" then
+        return cb(nil, {
+          { jid = "111111111111111@lid", name = "Ana" },
+          { jid = "222222222222222@lid", name = "Ana Rita" },
+          { jid = "351910000000@s.whatsapp.net", name = "Joana" },
+        })
+      elseif method == "message.send" then
+        sent = params
+        return cb(nil, { id = "m1", chat_jid = group, sender = "me", sender_name = "me", text = "x", ts = 1, from_me = true })
+      end
+      return real(method, params, cb)
+    end
+    local prev, opt = S.current, vim.o.completeopt
+    vim.o.completeopt = "menuone,noselect"
+    S.current = group
+    local buf = compose.ensure_buf(group)
+    check(vim.bo[buf].omnifunc ~= "" and #compose.draft(group).members == 3, "a group compose buffer completes members")
+    vim.cmd("tabnew")
+    vim.api.nvim_win_set_buf(0, buf)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "mail a@" })
+    vim.api.nvim_win_set_cursor(0, { 1, 7 })
+    check(compose.omnifunc(1, "") == -3, "an @ inside a word, as in an email address, completes nothing")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "mail" })
+    vim.api.nvim_feedkeys(vim.keycode("A a@b.c<Esc>"), "x", false)
+    check(vim.api.nvim_get_current_line() == "mail a@b.c" and compose.draft(group).mentions == nil, "typing an email address stays as typed")
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "hi" })
+    vim.api.nvim_feedkeys(vim.keycode("A @Ana<C-n><C-n><C-y> and @Jo<C-n><C-y> and @Ana<C-n><C-y>!<Esc>"), "x", false)
+    check(vim.api.nvim_buf_get_lines(buf, 0, -1, false)[1] == "hi @Ana Rita and @Joana and @Ana!",
+      "choosing a member inserts @Name")
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    local items = compose.omnifunc(0, "@rita")
+    check(#items == 1 and items[1].word == "@Ana Rita", "the list narrows to names containing what was typed")
+    wa.send_compose(group)
+    check(sent and sent.text == "hi @222222222222222 and @351910000000 and @111111111111111!",
+      "sending swaps each name for the number WhatsApp expects, longest name first")
+    table.sort(sent and sent.mentions or {})
+    check(sent and vim.deep_equal(sent.mentions, { "111111111111111@lid", "222222222222222@lid", "351910000000@s.whatsapp.net" }),
+      "sending lists everyone mentioned")
+    check(compose.draft(group).mentions == nil, "a sent draft forgets its mentions")
+    local direct = compose.ensure_buf("333@s.whatsapp.net")
+    check(vim.bo[direct].omnifunc == "", "direct chats have nobody to mention")
+    vim.cmd("tabclose")
+    vim.o.completeopt = opt
+    client.request = real
+    S.current = prev
+  end
+
   -- logout closes the view, forgets the session and stops the bridge.
   wa.logout()
   check(wait_for(function() return not client.running() end), "logout stops the bridge")
