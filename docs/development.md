@@ -68,7 +68,7 @@ Every event takes an optional `note` and `delay_ms`, a pause before the event so
 | `type` | Fields | Replays as |
 | --- | --- | --- |
 | `history` | `progress`, `conversations` | `events.HistorySync`, one chunk of the sync after pairing |
-| `message` | `chat`, `from`, `id`, `text`, `media`, `caption`, `filename`, `reply_to`, `quoted_text`, `quoted_from`, `edit_of`, `edit_kind`, `hd_of`, `poll`, `history_notice`, `hidden`, `push_name`, `at` | `events.Message`, live or replayed from offline |
+| `message` | `chat`, `from`, `id`, `text`, `media`, `caption`, `filename`, `reply_to`, `quoted_text`, `quoted_from`, `edit_of`, `edit_kind`, `hd_of`, `gif`, `poll`, `history_notice`, `hidden`, `push_name`, `at` | `events.Message`, live or replayed from offline |
 | `mark_read` | `chat`, `read`, `full_sync`, `at` | `events.MarkChatAsRead`, the phone's mark read or unread |
 | `archive` | `chat`, `archived`, `full_sync`, `at` | `events.Archive` |
 | `read_receipt` | `chat`, `ids`, `at` | `events.Receipt` of type read from our own phone |
@@ -79,7 +79,7 @@ Every event takes an optional `note` and `delay_ms`, a pause before the event so
 | `joined_group` | `chat`, `from`, `name`, `members` | `events.JoinedGroup`: you were added to a new group. Group info answers for `chat` succeed from here on |
 | `typing` | `chat`, `from`, `state`, `media` | `events.ChatPresence`: someone starts typing (`state` `composing`, the default) or stops (`paused`). `media` `audio` means recording a voice note |
 
-In messages, `from` is `"me"`, a contact's JID, or empty for the other person in a direct chat; group messages need it. `media` is one of `image`, `sticker`, `voice`, `video` or `document`. Media shows as a tag and has nothing to download.
+In messages, `from` is `"me"`, a contact's JID, or empty for the other person in a direct chat; group messages need it. `media` is one of `image`, `sticker`, `voice`, `video` or `document`. Media shows as a tag and has nothing to download. Every video carries a small generated thumbnail, as the phone embeds one, and `gif` makes a video one the phone plays on a loop.
 
 `edit_of` makes a message an edit of an earlier one from the same sender, with `text` as the new content. `edit_kind` is `secret` (the default), encrypted with the original's secret as group edits arrive, or `plain`, a protocol message. The fixture stores the secret form's content unencrypted, because it has no keys. `hd_of` makes an image the HD copy of an earlier image. `poll` is a poll's question, sent in the newest poll format. `hidden` makes the message the stand-in linked devices get for one only the phone may show, such as a business's one-time code. `history_notice` makes the message the notice a member sends when they add people to a group and share recent history with them: `{ "to": [JIDs], "since": "-3h" }`, where `since` is when the shared history starts.
 
