@@ -142,3 +142,51 @@ func (f *mediaFile) Truncate(size int64) error {
 }
 
 func (f *mediaFile) Stat() (os.FileInfo, error) { return f.file.Stat() }
+
+// A video's thumbnail is a few kilobytes; anything far larger is not one
+// the phone made, and is not worth handing to an image converter.
+const maxThumbBytes = 256 * 1024
+
+// saveThumb writes a video's embedded thumbnail into the media cache once
+// and returns its path. The bytes come from the sender, so only a JPEG is
+// kept: the editor converts the file with ImageMagick, which picks its
+// decoder from the content, not the name.
+func saveThumb(root, chatJID, msgID string, data []byte) (string, error) {
+	if len(data) == 0 {
+		return "", errors.New("no thumbnail")
+	}
+	if len(data) > maxThumbBytes {
+		return "", errors.New("thumbnail too large")
+	}
+	if len(data) < 3 || data[0] != 0xFF || data[1] != 0xD8 || data[2] != 0xFF {
+		return "", errors.New("thumbnail is not a JPEG")
+	}
+	path, err := mediaPath(root, chatJID, msgID, "thumb.jpg")
+	if err != nil {
+		return "", err
+	}
+	if info, err := os.Lstat(path); err == nil {
+		if !info.Mode().IsRegular() {
+			return "", errors.New("cached thumbnail is not a regular file")
+		}
+		return path, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	// Written aside and renamed, so a list racing this one never reads half
+	// a file.
+	f, err := os.CreateTemp(filepath.Dir(path), ".thumb-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	return path, os.Rename(f.Name(), path)
+}

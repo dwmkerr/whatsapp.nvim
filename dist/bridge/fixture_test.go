@@ -295,6 +295,7 @@ func TestFixtureRejectsMistakesAtLoad(t *testing.T) {
 		"no me":           `{"events":[]}`,
 		"typing state":    `{"me":{"phone":"447700900000"},"events":[{"type":"typing","chat":"1@s.whatsapp.net","state":"waving"}]}`,
 		"typing from me":  `{"me":{"phone":"447700900000"},"events":[{"type":"typing","chat":"1@s.whatsapp.net","from":"me"}]}`,
+		"gif not video":   `{"me":{"phone":"447700900000"},"events":[{"type":"message","chat":"1@s.whatsapp.net","media":"image","gif":true}]}`,
 	}
 	for name, body := range cases {
 		path := filepath.Join(t.TempDir(), "fx.json")
@@ -491,5 +492,67 @@ func TestFixtureTypingReachesTheEditor(t *testing.T) {
 	_, out := replayFixture(t, path)
 	if !strings.Contains(out.String(), `"event":"typing"`) || !strings.Contains(out.String(), `"state":"composing"`) {
 		t.Errorf("a typing event reaches the editor as the phone's would: %s", out.String())
+	}
+}
+
+func TestVideosCarryTheirEmbeddedThumbnail(t *testing.T) {
+	w, _ := replayFixture(t, syntheticFixture)
+	msgs, err := w.ListMessages("120363400000000001@g.us", 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Message{}
+	for _, m := range msgs {
+		by[m.ID] = m
+	}
+	video, gif := by["BW18"], by["BW20"]
+	if video.Thumb == "" || video.Gif || video.Seconds != 12 {
+		t.Fatalf("a video lists its thumbnail and duration: %+v", video)
+	}
+	data, err := os.ReadFile(video.Thumb)
+	if err != nil || !bytes.HasPrefix(data, []byte{0xFF, 0xD8, 0xFF}) {
+		t.Fatalf("the thumbnail is a JPEG in the media cache: %v", err)
+	}
+	if !strings.HasPrefix(video.Thumb, filepath.Join(w.dir, "media")+string(os.PathSeparator)) {
+		t.Errorf("the thumbnail stays inside the media cache: %s", video.Thumb)
+	}
+	if gif.Thumb == "" || !gif.Gif {
+		t.Errorf("a GIF lists its thumbnail and says it is a GIF: %+v", gif)
+	}
+	if by["BW02"].Thumb != "" {
+		t.Errorf("a photo has no separate thumbnail: %+v", by["BW02"])
+	}
+}
+
+func TestThumbnailMustBeASmallJPEG(t *testing.T) {
+	root := t.TempDir()
+	for name, data := range map[string][]byte{
+		"empty":     nil,
+		"not jpeg":  []byte("<svg xmlns='http://www.w3.org/2000/svg'/>"),
+		"too large": append([]byte{0xFF, 0xD8, 0xFF}, make([]byte, maxThumbBytes)...),
+	} {
+		if path, err := saveThumb(root, "1@s.whatsapp.net", "ID1", data); err == nil {
+			t.Errorf("%s: kept as %s", name, path)
+		}
+	}
+	jpg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3}
+	path, err := saveThumb(root, "1@s.whatsapp.net", "ID1", jpg)
+	if err != nil || filepath.Base(path) != "ID1-thumb.jpg" {
+		t.Fatalf("a JPEG is kept: %s %v", path, err)
+	}
+	if p, err := saveThumb(root, "../x", "../../y", jpg); err == nil && !strings.HasPrefix(p, root+string(os.PathSeparator)) {
+		t.Errorf("a hostile chat or id cannot leave the cache: %s", p)
+	}
+}
+
+func TestLiveVideoCarriesItsThumbnail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fx.json")
+	body := `{"me":{"phone":"447700900000"},"events":[{"type":"message","chat":"447700900101@s.whatsapp.net","id":"LV1","media":"video","gif":true}]}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out := replayFixture(t, path)
+	if !strings.Contains(out.String(), `LV1-thumb.jpg"`) || !strings.Contains(out.String(), `"gif":true`) {
+		t.Errorf("a video arriving live carries its thumbnail and GIF flag: %s", out)
 	}
 }

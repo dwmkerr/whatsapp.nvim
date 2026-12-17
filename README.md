@@ -62,7 +62,7 @@ Please be careful. If someone has sent something malicious, opening it could in 
 
 <img src="./docs/images.png" align="left" width="66%" alt="A picture inside its bubble in Ghostty">
 
-In a terminal that speaks the Kitty graphics protocol, such as Ghostty or kitty, pictures show inside their bubble. Elsewhere you get the tag and `gx` opens the file.
+In a terminal that speaks the Kitty graphics protocol, such as Ghostty or kitty, pictures show inside their bubble, and videos show their thumbnail. Elsewhere you get the tag and `gx` opens the file.
 
 See [Configuration](./docs/configuration.md#images) for the options, and for [SSH and tmux](./docs/configuration.md#remote-and-tmux).
 

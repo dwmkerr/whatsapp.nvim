@@ -16,7 +16,11 @@ type extracted struct {
 	QuotedID  string
 	Seconds   int   // media duration
 	Waveform  []int // voice note levels, 0-100
-	Skip      bool  // protocol noise with nothing to show
+	// Thumb is the small JPEG a video carries for its bubble, so the phone
+	// can show a frame before anything is downloaded.
+	Thumb []byte
+	Gif   bool // a video the phone plays as a looping GIF
+	Skip  bool // protocol noise with nothing to show
 	// History is set for the notice a member sends when they add people to
 	// a group and share recent messages with them.
 	History *waE2E.MessageHistoryMetadata
@@ -93,6 +97,8 @@ func extract(m *waE2E.Message) extracted {
 		e.Text = m.VideoMessage.GetCaption()
 		e.Filename = filenameFor("video", m.VideoMessage.GetMimetype())
 		e.Seconds = int(m.VideoMessage.GetSeconds())
+		e.Thumb = m.VideoMessage.GetJPEGThumbnail()
+		e.Gif = m.VideoMessage.GetGifPlayback()
 	case m.AudioMessage != nil:
 		e.MediaType = "audio"
 		if m.AudioMessage.GetPTT() {
