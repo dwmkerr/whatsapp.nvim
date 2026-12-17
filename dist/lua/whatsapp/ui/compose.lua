@@ -71,7 +71,7 @@ function M.update_direction()
     rtl = bidi.direction(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")) == "R"
   end
   if vim.wo[win].rightleft ~= rtl then
-    vim.wo[win].rightleft = rtl
+    S.set_win_opt("compose", "rightleft", rtl)
   end
 end
 
@@ -142,7 +142,7 @@ function M.update_winbar()
     head, tail = "→ ", S.current and recipient(S.current) or "nobody"
   end
   local left = head .. bidi.visual(clip(text.single_line(tail), room - vim.fn.strdisplaywidth(head)))
-  vim.wo[S.wins.compose].winbar = " " .. S.bar_text(left) .. "%=" .. table.concat(right, "  ") .. "%* "
+  S.set_win_opt("compose", "winbar", " " .. S.bar_text(left) .. "%=" .. table.concat(right, "  ") .. "%* ")
 end
 
 return M

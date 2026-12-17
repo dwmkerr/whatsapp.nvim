@@ -76,10 +76,15 @@ local rendered_jid = nil -- chat shown by the previous render, for scroll follow
 
 function M.ensure_buf()
   if S.bufs.chat and vim.api.nvim_buf_is_valid(S.bufs.chat) then
-    return S.bufs.chat
+    if vim.api.nvim_buf_is_loaded(S.bufs.chat) then
+      return S.bufs.chat
+    end
+    -- :bdelete took its keymaps and options; start over.
+    vim.api.nvim_buf_delete(S.bufs.chat, { force = true })
   end
   local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_name(buf, "wa://chat")
+  -- The name people see in :ls and type in :b WhatsApp.
+  vim.api.nvim_buf_set_name(buf, "wa://WhatsApp")
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].swapfile = false
@@ -418,7 +423,7 @@ function M.render(opts)
     owners = {}
     -- A wrapped QR code cannot be scanned; let it run off the edge instead.
     if S.win_valid("chat") then
-      vim.wo[S.wins.chat].wrap = S.qr == nil
+      S.set_win_opt("chat", "wrap", S.qr == nil)
     end
   elseif S.opts.layout == "bubbles" then
     lines, owners, spans = format.bubbles(msgs, chat and chat.is_group, width, function(m)
@@ -467,11 +472,12 @@ function M.render(opts)
 
   -- Follow the bottom unless the user scrolled up in this same chat; a
   -- newly opened chat always starts at its latest message.
-  local follow = true
+  local follow, view = true, nil
   local old_count = vim.api.nvim_buf_line_count(buf)
   if S.win_valid("chat") and S.current == rendered_jid and not (opts and opts.bottom) then
     local row = vim.api.nvim_win_get_cursor(S.wins.chat)[1]
     follow = row >= old_count - 1
+    view = vim.api.nvim_win_call(S.wins.chat, vim.fn.winsaveview)
   end
   -- Help and the QR code park the cursor at the top; forget the chat so the
   -- next conversation render follows the bottom again.
@@ -535,7 +541,7 @@ function M.render(opts)
     local name = S.help and "WhatsApp keys"
       or (S.view and ((S.view.filename ~= "" and bidi.visual(S.view.filename) or "image") .. " · q closes"))
       or (S.current and S.chat_title(S.current) or "WhatsApp")
-    vim.wo[S.wins.chat].winbar = " " .. S.bar_text(name)
+    S.set_win_opt("chat", "winbar", " " .. S.bar_text(name))
     -- The chat window is often not the current one (the list or compose
     -- pane has focus), and Neovim leaves a non-current window's topline
     -- alone when its buffer changes. Scroll explicitly inside the window so
@@ -548,6 +554,9 @@ function M.render(opts)
       elseif follow then
         vim.api.nvim_win_set_cursor(0, { #lines, 0 })
         vim.cmd("normal! zb")
+      elseif view then
+        -- Replacing the lines can scroll the window by a row or two.
+        vim.fn.winrestview(view)
       end
     end)
   end

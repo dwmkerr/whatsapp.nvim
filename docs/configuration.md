@@ -14,6 +14,7 @@ require("whatsapp").setup({
   mark_read_on_view = true,                      -- read receipts for the open chat while the terminal has focus
   default_reaction = "👍",
   layout = "bubbles",                            -- or "lines", L toggles
+  open = "window",                               -- where :WhatsApp opens: the current "window" or a new "tab"
   bidi = true,                                   -- put right-to-left text in display order
   images = {
     mode = "auto",                               -- "auto", "tag" or "kitty"

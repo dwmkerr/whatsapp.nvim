@@ -908,6 +908,117 @@ return function()
   vim.api.nvim_set_current_tabpage(other_tab)
   vim.cmd("tabclose")
 
+  -- The panes switch like one buffer: a file opened in any of them takes
+  -- the whole view, and going back to the WhatsApp buffer rebuilds it.
+  wa.close()
+  vim.cmd("silent! only")
+  vim.o.columns = 160
+  local file, file2 = vim.fn.tempname(), vim.fn.tempname()
+  vim.fn.writefile({ "one", "two" }, file)
+  vim.fn.writefile({ "three" }, file2)
+  vim.cmd("edit " .. file)
+  vim.cmd("setlocal number nowrap")
+  vim.cmd("rightbelow vsplit " .. file2)
+  local side = vim.api.nvim_get_current_win()
+  vim.cmd("wincmd p")
+  local tabs, side_width = #vim.api.nvim_list_tabpages(), vim.api.nvim_win_get_width(side)
+  local function settle() vim.wait(60, function() return false end) end
+  local function keys_in(k)
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(k, true, false, true), "xt", false)
+    settle()
+  end
+  local function pane_count() return #vim.api.nvim_tabpage_list_wins(0) end
+  wa.open()
+  check(#vim.api.nvim_list_tabpages() == tabs and S.visible(), ":WhatsApp opens in the current window, not a tab")
+  wa.open_chat("111@s.whatsapp.net")
+  check(wait_for(function() return S.messages["111@s.whatsapp.net"] ~= nil end), "a chat opens in the window layout")
+  settle()
+  check(pane_count() == 4 and vim.api.nvim_win_get_width(side) == side_width, "the panes leave other splits alone")
+  local long = S.messages["111@s.whatsapp.net"]
+  for i = 1, 60 do
+    long[#long + 1] = { id = "fill" .. i, chat_jid = "111@s.whatsapp.net", sender = "x", sender_name = "Alice",
+      text = "line " .. i, ts = 1760401000 + i, from_me = false }
+  end
+  require("whatsapp.ui.chat").render()
+  vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "half a draft" })
+  for _, pane in ipairs({ "list", "chat", "compose" }) do
+    vim.api.nvim_win_call(S.wins.chat, function() vim.fn.winrestview({ lnum = 12, topline = 8, col = 0 }) end)
+    vim.api.nvim_set_current_win(S.wins[pane])
+    vim.cmd("buffer " .. vim.fn.bufnr(file))
+    settle()
+    local w = vim.api.nvim_get_current_win()
+    check(pane_count() == 2 and vim.api.nvim_buf_get_name(0) == file and not S.layout_valid(),
+      "a file opened in the " .. pane .. " pane takes the whole view")
+    check(vim.api.nvim_win_get_width(w) + 1 + side_width == vim.o.columns and vim.api.nvim_win_get_width(side) == side_width,
+      "it gets the view's full width from the " .. pane .. " pane")
+    check(vim.wo[w].winbar == "" and not vim.wo[w].rightleft and not vim.wo[w].winfixwidth and not vim.wo[w].winfixheight,
+      "no pane option leaks into the file from the " .. pane .. " pane")
+    check(S.available == false, "switching away goes offline")
+    keys_in("<C-^>")
+    check(S.visible() and pane_count() == 4 and vim.api.nvim_get_current_win() == S.wins[pane],
+      "<C-^> brings the view back with focus in the " .. pane .. " pane")
+    local v = vim.api.nvim_win_call(S.wins.chat, vim.fn.winsaveview)
+    check(v.lnum == 12 and v.topline == 8, "the conversation keeps its scroll position: " .. v.lnum .. "/" .. v.topline)
+    check(compose_ui.text() == "half a draft", "the draft is still there")
+    keys_in("<C-^>")
+    check(not S.layout_valid() and vim.api.nvim_buf_get_name(0) == file, "<C-^> in the " .. pane .. " pane goes to the file")
+    vim.cmd("buffer WhatsApp")
+    settle()
+    check(S.visible() and pane_count() == 4, ":b WhatsApp brings the view back")
+  end
+  vim.cmd("edit " .. file2)
+  settle()
+  check(not S.layout_valid() and pane_count() == 2, "a file already shown elsewhere also takes the view")
+  vim.cmd("buffer WhatsApp")
+  settle()
+  -- A float over a pane, and a split of one, leave the view in place.
+  local float = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true,
+    { relative = "editor", row = 1, col = 1, width = 10, height = 2 })
+  settle()
+  check(S.visible() and S.win_valid("list") and S.win_valid("compose"), "a float does not disturb the view")
+  vim.api.nvim_win_close(float, true)
+  vim.api.nvim_set_current_win(S.wins.chat)
+  local chat_win = S.wins.chat
+  vim.cmd("split")
+  vim.cmd("wincmd p")
+  vim.cmd("wincmd p")
+  settle()
+  check(S.wins.chat == chat_win and S.visible(), "splitting the chat pane does not move the view")
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.w[w].whatsapp_split then vim.api.nvim_win_close(w, true) end
+  end
+  -- Opening the buffer in another window moves the view there.
+  vim.api.nvim_set_current_win(side)
+  vim.cmd("buffer WhatsApp")
+  settle()
+  check(S.visible() and S.wins.chat == side and #vim.fn.win_findbuf(S.bufs.chat) == 1, "the view moves to the window that asks for it")
+  -- :bdelete closes the view; the next open starts from a fresh buffer.
+  vim.api.nvim_set_current_win(S.wins.chat)
+  vim.cmd("bdelete")
+  settle()
+  check(not S.layout_valid() and pane_count() == 1, ":bdelete closes every pane: " .. pane_count())
+  wa.open()
+  settle()
+  check(S.visible(), "it opens again after :bdelete")
+  vim.api.nvim_set_current_win(S.wins.chat)
+  check(vim.fn.maparg("R", "n", false, true).buffer == 1, "with its keys")
+  vim.cmd("quit")
+  settle()
+  check(not S.layout_valid() and pane_count() == 1 and vim.bo.filetype ~= "whatsapp-chats",
+    ":q in the chat pane closes the view and keeps Neovim open")
+  vim.cmd("edit " .. file)
+  wa.open()
+  wa.close()
+  check(pane_count() == 1 and vim.api.nvim_buf_get_name(0) == file and not vim.bo[S.bufs.chat].buflisted
+    and vim.wo.number and not vim.wo.wrap, "closing returns to the file with its own window options")
+  S.opts.open = "tab"
+  wa.open()
+  check(#vim.api.nvim_list_tabpages() == tabs + 1, 'open = "tab" opens a tab')
+  wa.close()
+  check(#vim.api.nvim_list_tabpages() == tabs and vim.api.nvim_buf_get_name(0) == file, "and closing closes it")
+  S.opts.open = "window"
+  wa.open()
+
   -- logout closes the view, forgets the session and stops the bridge.
   wa.logout()
   check(wait_for(function() return not client.running() end), "logout stops the bridge")

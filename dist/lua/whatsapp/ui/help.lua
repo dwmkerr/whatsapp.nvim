@@ -3,7 +3,8 @@
 local M = {}
 
 local commands = {
-  { ":WhatsApp", "open, or jump to the WhatsApp tab" },
+  { ":WhatsApp", "open, or jump to WhatsApp" },
+  { "<C-^>", "leave for the last file, and come back" },
   { ":WhatsApp Alice", "open the chat matching Alice" },
   { ":WhatsApp login", "link this device (shows the QR code)" },
   { ":WhatsApp logout", "unlink this device" },
