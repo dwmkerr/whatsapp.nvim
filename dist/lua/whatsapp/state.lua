@@ -1,5 +1,6 @@
 -- Shared mutable state for the open WhatsApp session. One tab, one chat.
 local text = require("whatsapp.text")
+local bidi = require("whatsapp.bidi")
 local M = {
   opts = nil,
   chats = {},        -- array of chat rows from the bridge, newest first
@@ -8,7 +9,9 @@ local M = {
   current = nil,     -- jid of the open conversation
   messages = {},     -- jid -> array of messages, oldest first
   drafts = {},      -- jid -> session-only compose buffer, reply and pending send
-  tab = nil,
+  tab = nil,         -- tab page that holds the panes
+  prev_buf = nil,    -- buffer the view replaced, shown again when it closes
+  pane = nil,        -- pane that had focus when the view was switched away
   wins = { list = nil, chat = nil, compose = nil },
   bufs = { list = nil, chat = nil, compose = nil },
   status = { paired = nil, connected = false }, -- paired unknown until "ready"
@@ -101,26 +104,39 @@ function M.chat_title(jid)
   local c = M.chat_by_jid[jid]
   local name = M.chat_name(jid)
   local user = jid:match("^([^@]+)@s%.whatsapp%.net$")
+  -- The name in display order on its own, so a number beside a Hebrew
+  -- name does not join its run.
+  local shown = bidi.visual(name)
   if c and not c.is_group and user and user ~= name then
-    return name .. "  +" .. user
+    return shown .. "  +" .. user
   end
-  return name
+  return shown
 end
 
+-- The view stands or falls with the chat pane: its buffer is the one
+-- people switch to and from.
 function M.layout_valid()
-  return M.tab and vim.api.nvim_tabpage_is_valid(M.tab)
+  return M.win_valid("chat")
 end
 
--- Whether the WhatsApp tab is the one on screen. Renders and list
--- refreshes wait for it: nobody sees a hidden tab, and bridge events keep
--- coming while it is closed or behind another tab.
+-- Whether the view is on screen. Renders and list refreshes wait for it:
+-- nobody sees a hidden view, and bridge events keep coming while it is
+-- closed, switched away from or in another tab.
 function M.visible()
-  return M.layout_valid() and vim.api.nvim_get_current_tabpage() == M.tab
+  return M.layout_valid() and vim.api.nvim_win_get_tabpage(M.wins.chat) == vim.api.nvim_get_current_tabpage()
 end
 
+-- A pane only counts while it shows its own buffer, so nothing meant for
+-- WhatsApp lands in a file that was just opened in its window.
 function M.win_valid(name)
   local w = M.wins[name]
-  return w and vim.api.nvim_win_is_valid(w)
+  return w ~= nil and vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == M.bufs[name]
+end
+
+-- Window options for a pane, as :setlocal does, so they stay with the
+-- pane's buffer and the window's own settings return with the next one.
+function M.set_win_opt(name, opt, value)
+  vim.api.nvim_set_option_value(opt, value, { win = M.wins[name], scope = "local" })
 end
 
 function M.reset_layout()

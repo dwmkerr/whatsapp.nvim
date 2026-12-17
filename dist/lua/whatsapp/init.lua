@@ -4,6 +4,7 @@ local list = require("whatsapp.ui.list")
 local chat = require("whatsapp.ui.chat")
 local compose = require("whatsapp.ui.compose")
 local display = require("whatsapp.text")
+local bidi = require("whatsapp.bidi")
 
 local M = {}
 
@@ -24,6 +25,8 @@ local defaults = {
   mark_read_on_view = true,
   default_reaction = "👍",
   layout = "bubbles", -- or "lines"
+  open = "window", -- where :WhatsApp opens: the current "window" or a new "tab"
+  bidi = true, -- put right-to-left text in display order; false for terminals that do it themselves
   images = {
     mode = "auto", -- "auto" | "tag" | "kitty", see docs/configuration.md
     max_width = 60, -- cells; pictures fill the bubble up to this
@@ -78,7 +81,9 @@ local function queue_notification(chat_name)
   pending.count = pending.count + 1
   if not pending.seen[chat_name] then
     pending.seen[chat_name] = true
-    table.insert(pending.names, chat_name)
+    -- Each name in display order on its own, so two Hebrew names keep
+    -- their places in the list.
+    table.insert(pending.names, bidi.visual(chat_name))
   end
   if not pending.timer then
     pending.timer = vim.defer_fn(flush_notifications, 300)
@@ -267,9 +272,7 @@ local function wire_events()
     if S.typing and S.typing.jid == m.chat_jid and S.typing.sender == m.sender then
       stop_typing()
     end
-    local visible = S.current == m.chat_jid
-      and S.layout_valid()
-      and vim.api.nvim_get_current_tabpage() == S.tab
+    local visible = S.current == m.chat_jid and S.visible()
     if visible then
       chat.render()
     end
@@ -324,7 +327,7 @@ function M.refresh_names()
     end
     notify("renamed " .. res.renamed .. " chats")
     M.refresh_chats()
-    if S.current then
+    if S.current and S.layout_valid() then
       M.open_chat(S.current)
     end
   end)
@@ -626,6 +629,20 @@ local function confirm_open(path)
   end
 end
 
+-- The text as it was written, in logical order: the pane holds
+-- right-to-left text in display order, so a plain yank of it is reversed.
+function M.copy_message(m)
+  if not m then
+    return notify("no message under the cursor")
+  end
+  if (m.text or "") == "" then
+    return notify("this message has no text to copy")
+  end
+  vim.fn.setreg("+", m.text)
+  vim.fn.setreg('"', m.text)
+  notify("copied the message")
+end
+
 local function copy_path(path)
   vim.fn.setreg("+", path)
   vim.fn.setreg('"', path)
@@ -784,11 +801,22 @@ local function apply_win_opts(name)
     return
   end
   for k, v in pairs(WIN_OPTS[name]) do
-    vim.wo[S.wins[name]][k] = v
+    S.set_win_opt(name, k, v)
   end
   -- A wrapped QR code cannot be scanned; let it run off the edge instead.
   if name == "chat" and S.qr then
-    vim.wo[S.wins.chat].wrap = false
+    S.set_win_opt("chat", "wrap", false)
+  end
+end
+
+-- <C-^> in a pane leaves for the buffer the view replaced, not for another
+-- chat's draft or a neighbouring pane.
+local function set_alternate(name)
+  local prev = S.prev_buf
+  if prev and vim.api.nvim_buf_is_valid(prev) and S.win_valid(name) then
+    vim.api.nvim_win_call(S.wins[name], function()
+      pcall(vim.fn.setreg, "#", prev)
+    end)
   end
 end
 
@@ -799,8 +827,9 @@ function M.ensure_compose()
     return
   end
   local buf = compose.ensure_buf()
+  local reuse = S.win_valid("compose")
   S.bufs.compose = buf
-  if S.win_valid("compose") then
+  if reuse then
     vim.api.nvim_win_set_buf(S.wins.compose, buf)
   else
     S.wins.compose = vim.api.nvim_open_win(buf, false, {
@@ -810,6 +839,8 @@ function M.ensure_compose()
     })
   end
   apply_win_opts("compose")
+  set_alternate("compose")
+  compose.update_direction()
   compose.update_winbar()
 end
 
@@ -862,17 +893,66 @@ local function catch_up(focus)
   end
 end
 
-local function build_layout()
-  vim.cmd("tabnew")
-  S.tab = vim.api.nvim_get_current_tabpage()
-  S.wins.chat = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_buf(S.wins.chat, chat.ensure_buf())
-  apply_win_opts("chat")
+-- Set while the plugin itself rearranges windows, so the buffer watcher
+-- does not take its own changes for the user's.
+local arranging = false
 
-  vim.cmd("topleft " .. S.opts.list_width .. "vsplit")
-  S.wins.list = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_buf(S.wins.list, list.ensure_buf())
+-- Run fn with the watcher quiet and without 'equalalways', which would
+-- resize the user's other splits each time a pane opens or closes.
+local function arrange(fn)
+  local was, ea = arranging, vim.o.equalalways
+  arranging = true
+  vim.o.equalalways = false
+  local ok, err = pcall(fn)
+  if ea and not vim.o.equalalways then
+    -- Turning it back on makes every split equal at once; undo that.
+    local sizes = vim.fn.winrestcmd()
+    vim.o.equalalways = true
+    vim.cmd(sizes)
+  end
+  arranging = was
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function is_own_buf(buf)
+  return buf == S.bufs.chat or buf == S.bufs.list or vim.bo[buf].filetype == "whatsapp-compose"
+end
+
+local function ensure_list()
+  if S.win_valid("list") then
+    return
+  end
+  local buf = list.ensure_buf()
+  S.wins.list = vim.api.nvim_open_win(buf, false, {
+    split = "left",
+    win = S.wins.chat,
+    -- In a narrow split the conversation keeps most of the room.
+    width = math.min(S.opts.list_width, math.floor(vim.api.nvim_win_get_width(S.wins.chat) * 0.4)),
+  })
   apply_win_opts("list")
+  set_alternate("list")
+end
+
+-- Build the panes around win, which becomes the chat pane.
+local function build_layout(win)
+  local prev = vim.api.nvim_win_get_buf(win)
+  S.wins.chat = win
+  S.tab = vim.api.nvim_win_get_tabpage(win)
+  if prev ~= chat.ensure_buf() then
+    vim.api.nvim_win_set_buf(win, S.bufs.chat)
+  else
+    -- The user switched to the buffer themselves.
+    prev = vim.api.nvim_win_call(win, function() return vim.fn.bufnr("#") end)
+  end
+  if prev > 0 and vim.api.nvim_buf_is_valid(prev) and not is_own_buf(prev) then
+    S.prev_buf = prev
+  end
+  vim.bo[S.bufs.chat].buflisted = true
+  apply_win_opts("chat")
+  set_alternate("chat")
+  ensure_list()
 
   require("whatsapp.ui.images").client_changed()
   -- One group, cleared on every build: the layout is rebuilt on each open,
@@ -940,21 +1020,222 @@ local function build_layout()
       end))
     end,
   })
-  vim.api.nvim_create_autocmd("TabClosed", {
+  M.ensure_compose()
+  local view = S.chat_view
+  S.chat_view = nil
+  if view and view.jid == S.current then
+    vim.api.nvim_win_call(win, function() vim.fn.winrestview(view) end)
+  else
+    view = nil
+  end
+  list.render()
+  chat.render()
+  -- Back where the user had scrolled to, unless that was the bottom, which
+  -- the render follows.
+  if view and not view.bottom then
+    vim.api.nvim_win_call(win, function() vim.fn.winrestview(view) end)
+  end
+  local focus = S.pane and S.win_valid(S.pane) and S.pane or "list"
+  S.pane = nil
+  if S.visible() then
+    vim.api.nvim_set_current_win(S.wins[focus])
+    catch_up(true)
+  end
+end
+
+-- Remember how far the conversation was scrolled before its window goes.
+local function save_view()
+  if not S.win_valid("chat") or S.help or S.view or S.qr then
+    return
+  end
+  local view = vim.api.nvim_win_call(S.wins.chat, vim.fn.winsaveview)
+  view.jid = S.current
+  view.bottom = view.lnum >= vim.api.nvim_buf_line_count(S.bufs.chat) - 1
+  S.chat_view = view
+end
+
+-- The view is off screen from here on: the contact sees you offline and
+-- nothing that arrives counts as read.
+local function leave_screen()
+  dismiss_help()
+  S.view = nil
+  stop_typing()
+  set_presence(false)
+  S.reset_layout()
+  S.stale.chat, S.stale.list = true, true
+  drop_layout_autocmds()
+end
+
+-- Close every pane but keep, which takes over their space. With no keep,
+-- close them all; the last window Neovim has cannot close, so that one goes
+-- back to the buffer the view replaced.
+local function close_panes(keep)
+  local width, height = 0, 0
+  for name, win in pairs(S.wins) do
+    if vim.api.nvim_win_is_valid(win) then
+      if name ~= "compose" then
+        width = width + vim.api.nvim_win_get_width(win) + (width > 0 and 1 or 0)
+      end
+      if name ~= "list" then
+        height = height + vim.api.nvim_win_get_height(win) + (height > 0 and 1 or 0)
+      end
+    end
+  end
+  for _, win in pairs(S.wins) do
+    if win ~= keep and vim.api.nvim_win_is_valid(win) and not pcall(vim.api.nvim_win_close, win, true) then
+      keep = win
+      M.show_previous(win)
+    end
+  end
+  if keep and vim.api.nvim_win_is_valid(keep) then
+    for _, opt in ipairs({ "winfixwidth", "winfixheight" }) do
+      vim.api.nvim_set_option_value(opt, false, { win = keep, scope = "local" })
+    end
+    vim.api.nvim_win_set_width(keep, width)
+    vim.api.nvim_win_set_height(keep, height)
+  end
+end
+
+-- Put the buffer the view replaced back in win, or an empty one when it is
+-- gone.
+function M.show_previous(win)
+  local prev = S.prev_buf
+  if not (prev and vim.api.nvim_buf_is_valid(prev)) then
+    prev = nil
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.bo[b].buflisted and not is_own_buf(b) then
+        prev = b
+        break
+      end
+    end
+  end
+  vim.api.nvim_win_set_buf(win, prev or vim.api.nvim_create_buf(true, false))
+end
+
+-- A window the panes can be built around: the current one unless it is a
+-- float or tied to its buffer, such as a file tree or the quickfix list.
+local function usable_win()
+  local function usable(win)
+    return vim.api.nvim_win_get_config(win).relative == ""
+      and not vim.wo[win].winfixbuf
+      and not vim.tbl_contains({ "quickfix", "prompt", "nofile", "help" }, vim.bo[vim.api.nvim_win_get_buf(win)].buftype)
+  end
+  local cur = vim.api.nvim_get_current_win()
+  if usable(cur) then
+    return cur
+  end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if usable(win) then
+      return win
+    end
+  end
+  -- A start screen is the only window and is there to be replaced.
+  if #vim.api.nvim_tabpage_list_wins(0) == 1 and not vim.wo[cur].winfixbuf then
+    return cur
+  end
+  vim.cmd("tabnew")
+  vim.t.whatsapp = true
+  return vim.api.nvim_get_current_win()
+end
+
+-- Make the windows agree with the buffers the user put in them. A foreign
+-- buffer in a pane means they switched away: it takes the whole view's
+-- space. The WhatsApp buffer in another window means they switched back.
+local function reconcile()
+  if arranging or not S.opts then
+    return
+  end
+  for name, win in pairs(S.wins) do
+    if vim.api.nvim_win_is_valid(win) then
+      local buf = vim.api.nvim_win_get_buf(win)
+      if buf ~= S.bufs[name] and is_own_buf(buf) then
+        -- One pane's buffer in another pane, as :bprevious can do.
+        arrange(function()
+          if name == "chat" or vim.api.nvim_buf_is_valid(S.bufs[name] or -1) then
+            vim.api.nvim_win_set_buf(win, S.bufs[name])
+            set_alternate(name)
+          end
+        end)
+      elseif buf ~= S.bufs[name] then
+        arrange(function()
+          save_view()
+          S.pane = name
+          close_panes(win)
+          if vim.api.nvim_buf_is_valid(S.bufs.chat) and vim.bo[S.bufs.chat].buflisted then
+            vim.api.nvim_win_call(win, function() pcall(vim.fn.setreg, "#", S.bufs.chat) end)
+          end
+          leave_screen()
+        end)
+        return
+      end
+    end
+  end
+  if S.wins.chat and not vim.api.nvim_win_is_valid(S.wins.chat) then
+    -- The chat window was closed, with :q, :bdelete or its tab.
+    arrange(function()
+      close_panes()
+      leave_screen()
+    end)
+    return
+  end
+
+  local win = vim.api.nvim_get_current_win()
+  local here = vim.api.nvim_win_get_buf(win) == S.bufs.chat
+  if not here then
+    vim.w[win].whatsapp_split = nil
+  elseif win ~= S.wins.chat and not vim.w[win].whatsapp_split
+    and vim.api.nvim_win_get_config(win).relative == "" and M.start_bridge() then
+    arrange(function()
+      if S.layout_valid() then
+        save_view()
+        close_panes()
+        S.reset_layout()
+      end
+      build_layout(win)
+    end)
+    M.refresh_chats()
+  end
+end
+
+local function watch_buffers()
+  local group = vim.api.nvim_create_augroup("WhatsAppBuffers", { clear = true })
+  local pending_check = false
+  vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "WinClosed", "TabClosed" }, {
     group = group,
     callback = function()
-      if not S.layout_valid() then
-        S.reset_layout()
-        drop_layout_autocmds()
+      if arranging or pending_check then
+        return
+      end
+      -- Windows cannot be closed from inside these events.
+      pending_check = true
+      vim.schedule(function()
+        pending_check = false
+        reconcile()
+      end)
+    end,
+  })
+  vim.api.nvim_create_autocmd("BufLeave", {
+    group = group,
+    callback = function(ev)
+      if not arranging and ev.buf == S.bufs.chat and vim.api.nvim_get_current_win() == S.wins.chat then
+        save_view()
       end
     end,
   })
-  list.render()
-  chat.render()
-  M.ensure_compose()
+  -- :split in the chat pane makes a second look at the same conversation,
+  -- not a request to move the view there.
+  vim.api.nvim_create_autocmd("WinNew", {
+    group = group,
+    callback = function()
+      if not arranging and S.layout_valid() and vim.api.nvim_get_current_buf() == S.bufs.chat then
+        vim.w.whatsapp_split = true
+      end
+    end,
+  })
 end
 
-function M.open()
+-- Start the bridge unless it runs. False when it cannot.
+function M.start_bridge()
   if not client.running() then
     wire_events()
     -- Fresh bridge, fresh status: a stale "connected" would skip the
@@ -964,37 +1245,93 @@ function M.open()
     S.synced = false
     S.sync = nil
     if not client.start(S.opts.bin, S.opts.store, S.opts.fixture) then
-      return
+      return false
     end
   end
-  if S.layout_valid() then
-    vim.api.nvim_set_current_tabpage(S.tab)
-  else
-    build_layout()
+  return true
+end
+
+local function in_pane()
+  local cur = vim.api.nvim_get_current_win()
+  for name, win in pairs(S.wins) do
+    if win == cur and S.win_valid(name) then
+      return true
+    end
   end
+  return false
+end
+
+function M.open()
+  if not M.start_bridge() then
+    return
+  end
+  -- A switch made just now may not have been noticed yet.
+  reconcile()
+  arrange(function()
+    if S.layout_valid() then
+      vim.api.nvim_set_current_tabpage(S.tab)
+      ensure_list()
+      if not in_pane() then
+        vim.api.nvim_set_current_win(S.wins.list)
+      end
+      list.render()
+      return
+    end
+    if S.opts.open == "tab" then
+      -- A split of the current window rather than :tabnew, which would
+      -- leave an empty buffer behind.
+      vim.cmd("tab split")
+      vim.t.whatsapp = true
+      build_layout(vim.api.nvim_get_current_win())
+    else
+      build_layout(usable_win())
+    end
+  end)
   M.refresh_chats()
 end
 
 function M.toggle()
-  if S.layout_valid() and vim.api.nvim_get_current_tabpage() == S.tab then
+  if S.visible() then
     M.close()
   else
     M.open()
   end
 end
 
+-- Close the view. Its window goes back to the buffer that was there; a tab
+-- the plugin opened closes, unless the user has put other windows in it.
 function M.close()
-  dismiss_help()
-  S.view = nil
+  reconcile()
+  arrange(function()
+    save_view()
+    if S.layout_valid() then
+      local tab, panes, others = S.tab, vim.tbl_values(S.wins), false
+      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+        if not vim.tbl_contains(panes, win) and vim.api.nvim_win_get_config(win).relative == "" then
+          others = true
+        end
+      end
+      local own = vim.F.npcall(vim.api.nvim_tabpage_get_var, tab, "whatsapp")
+      if own and (others or #vim.api.nvim_list_tabpages() > 1) then
+        close_panes()
+      else
+        local win = S.wins.chat
+        local focused = in_pane()
+        M.show_previous(win)
+        close_panes(win)
+        if focused then
+          vim.api.nvim_set_current_win(win)
+        end
+      end
+    end
+    leave_screen()
+    S.pane = nil
+  end)
   require("whatsapp.ui.images").reset()
-  stop_typing()
-  set_presence(false)
-  if S.layout_valid() then
-    pcall(vim.api.nvim_set_current_tabpage, S.tab)
-    pcall(vim.cmd, "tabclose")
+  -- Closed, not switched away from: :bnext should not bring it back.
+  if S.bufs.chat and vim.api.nvim_buf_is_valid(S.bufs.chat) then
+    vim.bo[S.bufs.chat].buflisted = false
   end
-  S.reset_layout()
-  drop_layout_autocmds()
 end
 
 function M.stop()
@@ -1081,6 +1418,9 @@ end
 function M.setup(opts)
   S.opts = vim.tbl_deep_extend("force", defaults, opts or {})
   S.opts.bin = S.opts.bin or (plugin_root() .. "/bin/wa-bridge")
+  bidi.enabled = S.opts.bidi ~= false
+  require("whatsapp.ui.search").setup()
+  watch_buffers()
   define_highlights()
   vim.api.nvim_create_autocmd("ColorScheme", { callback = define_highlights })
   vim.api.nvim_create_autocmd("VimLeavePre", { callback = client.stop })
