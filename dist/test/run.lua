@@ -934,6 +934,8 @@ return function()
   check(wait_for(function() return S.messages["111@s.whatsapp.net"] ~= nil end), "a chat opens in the window layout")
   settle()
   check(pane_count() == 4 and vim.api.nvim_win_get_width(side) == side_width, "the panes leave other splits alone")
+  check(vim.bo[S.bufs.chat].buflisted and vim.bo[S.bufs.chat].buftype ~= "nofile" and not vim.bo[S.bufs.chat].modified,
+    "buffer pickers can list the view, and it never counts as unsaved")
   local long = S.messages["111@s.whatsapp.net"]
   for i = 1, 60 do
     long[#long + 1] = { id = "fill" .. i, chat_jid = "111@s.whatsapp.net", sender = "x", sender_name = "Alice",

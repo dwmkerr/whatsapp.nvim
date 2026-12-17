@@ -85,7 +85,11 @@ function M.ensure_buf()
   local buf = vim.api.nvim_create_buf(false, true)
   -- The name people see in :ls and type in :b WhatsApp.
   vim.api.nvim_buf_set_name(buf, "wa://WhatsApp")
-  vim.bo[buf].buftype = "nofile"
+  -- Not "nofile": buffer pickers (Snacks, among others) leave those out, and
+  -- this is the buffer people switch to. The rendering is never unsaved work,
+  -- so every write to the buffer clears 'modified', and :w has nothing to do.
+  vim.bo[buf].buftype = "acwrite"
+  vim.api.nvim_create_autocmd("BufWriteCmd", { buffer = buf, callback = function() vim.bo[buf].modified = false end })
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].swapfile = false
   vim.bo[buf].filetype = "whatsapp"
@@ -490,6 +494,7 @@ function M.render(opts)
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
+  vim.bo[buf].modified = false
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   -- Pictures: inside the bubble above its footer, or under the message at
   -- the tag's indent in the lines layout. Either way above the hint.
@@ -585,6 +590,7 @@ function M.render_typing(advance)
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, typing_start, -1, false, trows)
   vim.bo[buf].modifiable = false
+  vim.bo[buf].modified = false
   vim.api.nvim_buf_clear_namespace(buf, ns, typing_start, -1)
   for i = typing_start, typing_start + #trows - 1 do
     vim.api.nvim_buf_set_extmark(buf, ns, i, 0, { line_hl_group = "WhatsAppBubble" })
