@@ -501,7 +501,7 @@ function M.render(opts)
   images.clear(buf)
   for _, e in ipairs(media_rows) do
     images.auto_download(e.m)
-    if images.drawable(e.m) then
+    if images.shown(e.m) then
       if S.opts.layout == "bubbles" then
         local footer = lines[e.last] or ""
         local indent = footer:match("^%s*")

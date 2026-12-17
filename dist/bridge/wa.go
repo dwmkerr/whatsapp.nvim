@@ -518,6 +518,7 @@ func (w *WA) handleMessage(evt *events.Message, live bool) {
 	} else {
 		_ = w.store.IncrementUnread(chat.String())
 	}
+	w.decorate(&m)
 	w.quote(ctx, &m)
 	if name == "" {
 		name = groupPlaceholder(chat.User)
@@ -1143,7 +1144,14 @@ func (w *WA) decorate(m *Message) {
 	e := extract(&pm)
 	m.Seconds = e.Seconds
 	m.Waveform = e.Waveform
-	path, err := mediaPath(filepath.Join(w.dir, "media"), m.ChatJID, m.ID, e.Filename)
+	m.Gif = e.Gif
+	root := filepath.Join(w.dir, "media")
+	if thumb, err := saveThumb(root, m.ChatJID, m.ID, e.Thumb); err == nil {
+		m.Thumb = thumb
+	} else if len(e.Thumb) > 0 {
+		w.log.Warnf("video thumbnail %s: %v", m.ID, err)
+	}
+	path, err := mediaPath(root, m.ChatJID, m.ID, e.Filename)
 	if err != nil {
 		return
 	}

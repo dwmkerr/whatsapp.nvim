@@ -72,9 +72,10 @@ function M.chat_list(chats, width, show_counts)
   return lines, jids, unread, counts, gutter
 end
 
-local function duration(seconds)
+function M.duration(seconds)
   return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
+local duration = M.duration
 
 -- Voice note levels (0-100) as a row of block characters. Buckets take the
 -- loudest sample so the shape stays spiky, and levels are scaled to the

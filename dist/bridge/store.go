@@ -43,9 +43,13 @@ type Message struct {
 	QuotedFilename string `json:"quoted_filename,omitempty"`
 	Seconds        int    `json:"seconds,omitempty"`
 	Waveform       []int  `json:"waveform,omitempty"`
-	Cached         bool   `json:"cached,omitempty"`
-	Edited         bool   `json:"edited,omitempty"`
-	raw            []byte
+	// Thumb is the path of a video's embedded thumbnail, written next to
+	// the media cache; the video itself may never be downloaded.
+	Thumb  string `json:"thumb,omitempty"`
+	Gif    bool   `json:"gif,omitempty"`
+	Cached bool   `json:"cached,omitempty"`
+	Edited bool   `json:"edited,omitempty"`
+	raw    []byte
 }
 
 type Store struct {

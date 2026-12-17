@@ -780,6 +780,52 @@ return function()
     check(#image_marks() == 0, "no inline picture while viewing")
     vim.api.nvim_feedkeys("q", "x", false)
     check(S.view == nil and table.concat(vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false), "\n"):find("hello", 1, true) ~= nil, "q restores the conversation")
+    -- A video draws the thumbnail it carries, stretched to the bubble, with
+    -- the play mark and duration under it; nothing is downloaded for it.
+    local image_m = msgs[#msgs]
+    local thumb = vim.fn.tempname() .. ".bmp"
+    vim.fn.writefile(vim.fn.readblob(fixture), thumb)
+    local video = { id = "vid1", chat_jid = image_m.chat_jid, sender = image_m.sender, sender_name = image_m.sender_name,
+      text = "", ts = image_m.ts, from_me = false, media_type = "video", filename = "video.mp4", seconds = 12, thumb = thumb }
+    msgs[#msgs] = video
+    chat.render()
+    check(wait_for(function()
+      local ms = image_marks()
+      return ms[1] and #ms[1][4].virt_lines > 1
+    end, 5000), "a video with a thumbnail hangs a picture")
+    local vvl = image_marks()[1][4].virt_lines
+    check(vvl[#vvl][2][1] == "▶ 0:12" and vvl[1][2][2]:match("^WhatsAppImage%d+$") ~= nil,
+      "the duration sits under the thumbnail: " .. vim.inspect(vvl[#vvl]))
+    check(vim.fn.strchars(vvl[1][2][1]) / 3 > 2, "a two-pixel thumbnail is stretched past its own size")
+    check(table.concat(vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false), "\n"):find("[video video.mp4 0:12 ⇣]", 1, true) ~= nil,
+      "the tag stays under the thumbnail")
+    check(video.path == nil and not video.cached, "showing the thumbnail fetches nothing")
+    S.opts.layout = "bubbles"
+    chat.render()
+    check(wait_for(function()
+      local ms = image_marks()
+      return ms[1] and ms[1][4].virt_lines_above == true
+    end, 5000), "bubbles layout puts the thumbnail above the footer")
+    local brow = image_marks()[1][4].virt_lines
+    local bfoot = vim.api.nvim_buf_get_lines(S.bufs.chat, image_marks()[1][2], image_marks()[1][2] + 1, false)[1]
+    local bcap = brow[#brow]
+    check(bcap[3][1] == "▶ 0:12" and bcap[2][1] == "│ " and bcap[4][1]:match(" │$") ~= nil,
+      "the duration row carries the bubble's borders")
+    check(vim.fn.strdisplaywidth(bcap[1][1] .. bcap[2][1] .. bcap[3][1] .. bcap[4][1]) == vim.fn.strdisplaywidth(bfoot),
+      "the duration row is as wide as the box")
+    S.opts.layout = "lines"
+    video.gif = true
+    chat.render()
+    check(wait_for(function()
+      local ms = image_marks()
+      return ms[1] ~= nil
+    end, 5000) and image_marks()[1][4].virt_lines[#image_marks()[1][4].virt_lines][2][2]:match("^WhatsAppImage%d+$") ~= nil,
+      "a GIF has no duration under it")
+    check(images.poster_caption({ media_type = "video", thumb = "/x.jpg" }) == "▶"
+      and images.poster_caption({ media_type = "video" }) == nil
+      and images.poster_caption({ media_type = "image", thumb = "/x.jpg", seconds = 3 }) == nil,
+      "poster_caption only for videos with a thumbnail")
+    msgs[#msgs] = image_m
     msgs[#msgs].path = nil
     images._set_mode("tag")
     chat.render()
