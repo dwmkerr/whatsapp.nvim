@@ -18,7 +18,7 @@ Or add it to your plugin manager yourself, see [Installation](#installation). Th
 
 ## Features
 
-### Setup and pairing
+### Welcome
 
 <img src="./docs/splash.svg" align="left" width="66%" alt="The splash screen with the main shortcuts">
 
@@ -27,6 +27,8 @@ Or add it to your plugin manager yourself, see [Installation](#installation). Th
 `nvim +WhatsApp` starts Neovim straight into it.
 
 <br clear="left">
+
+### Login
 
 <img src="./docs/qr.svg" align="left" width="66%" alt="The pairing QR code in the chat pane">
 
@@ -65,6 +67,14 @@ Please be careful. If someone has sent something malicious, opening it could in 
 In a terminal that speaks the Kitty graphics protocol, such as Ghostty or kitty, pictures show inside their bubble. Elsewhere you get the tag and `gx` opens the file.
 
 See [Configuration](./docs/configuration.md#images) for the options, and for [SSH and tmux](./docs/configuration.md#remote-and-tmux).
+
+<br clear="left">
+
+### Videos
+
+<img src="./docs/videos.png" align="left" width="66%" alt="A video's thumbnail inside its bubble, with the duration under it">
+
+Videos show the thumbnail the phone embeds, with the duration under it, in the same terminals as pictures. `gx` downloads and opens the video.
 
 <br clear="left">
 
