@@ -83,6 +83,7 @@ Videos show the thumbnail the phone embeds, with the duration under it, in the s
 - New messages in other chats show through `vim.notify`. `notify = false` turns this off.
 - While a chat is open and the terminal has focus, contacts see you as online and you see them typing, as on the phone.
 - Each chat keeps its unsent draft and reply target until Neovim exits.
+- Hebrew, Arabic and other right-to-left text reads right to left, and you can search it. See [Configuration](./docs/configuration.md#right-to-left-text).
 
 ## Configuration
 

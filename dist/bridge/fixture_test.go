@@ -55,8 +55,14 @@ func TestSyntheticFixtureReplaysThroughTheBridge(t *testing.T) {
 	w, out := replayFixture(t, syntheticFixture)
 	by := chatsByName(t, w)
 
-	if len(by) != 16 {
-		t.Fatalf("want 16 chats, got %d: %v", len(by), by)
+	if len(by) != 18 {
+		t.Fatalf("want 18 chats, got %d: %v", len(by), by)
+	}
+	if c, ok := by["ועד הבית"]; !ok || !c.IsGroup {
+		t.Errorf("a group named in Hebrew keeps its name: %+v", c)
+	}
+	if _, ok := by["נועה שחר"]; !ok {
+		t.Errorf("a contact named in Hebrew keeps her name")
 	}
 	if c := by["Boulder Wednesdays"]; !c.IsGroup || c.Unread != 4 {
 		t.Errorf("group keeps its name and counts the offline message: %+v", c)

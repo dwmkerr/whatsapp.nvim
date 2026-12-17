@@ -2,6 +2,7 @@ local S = require("whatsapp.state")
 local format = require("whatsapp.format")
 local help = require("whatsapp.ui.help")
 local images = require("whatsapp.ui.images")
+local bidi = require("whatsapp.bidi")
 
 local M = {}
 local ns = vim.api.nvim_create_namespace("whatsapp_chat")
@@ -95,6 +96,7 @@ function M.ensure_buf()
   end
   map("R", function() wa.reply_to(M.message_under_cursor()) end, "Reply to message")
   map("r", function() wa.react_to(M.message_under_cursor()) end, "React to message")
+  map("Y", function() wa.copy_message(M.message_under_cursor()) end, "Copy the message as written")
   map("<CR>", function()
     if S.view then
       wa.close_view()
@@ -423,7 +425,7 @@ function M.render(opts)
       return images.size(m, bubble_inner_max, image_rows)
     end)
   else
-    lines, owners, spans = format.conversation(msgs, chat and chat.is_group)
+    lines, owners, spans = format.conversation(msgs, chat and chat.is_group, width)
   end
   if #lines == 0 then
     local text = "no messages yet · i to write"
@@ -531,7 +533,7 @@ function M.render(opts)
 
   if S.win_valid("chat") then
     local name = S.help and "WhatsApp keys"
-      or (S.view and ((S.view.filename ~= "" and S.view.filename or "image") .. " · q closes"))
+      or (S.view and ((S.view.filename ~= "" and bidi.visual(S.view.filename) or "image") .. " · q closes"))
       or (S.current and S.chat_title(S.current) or "WhatsApp")
     vim.wo[S.wins.chat].winbar = " " .. S.bar_text(name)
     -- The chat window is often not the current one (the list or compose
