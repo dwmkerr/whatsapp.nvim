@@ -38,6 +38,12 @@ return function()
   }, 20, true)
   check(vim.startswith(many[1], "99+ Alice") and vim.fn.strdisplaywidth(many[1]) == 20 and gutter == 3, "chat_list caps counts at 99+: " .. many[1])
   check(vim.startswith(many[2], "  7 Bob") and vim.startswith(many[3], "    Cara"), "chat_list right-aligns counts in one column: " .. vim.inspect(many))
+  local dl, _, _, _, _, dspans = format.chat_list({
+    { jid = "a", name = "Alice", last_ts = 1760400000, unread = 0, draft = true },
+    { jid = "b", name = "Bob", last_ts = 0, unread = 0 },
+  }, 20, true)
+  check(dl[1]:match(" draft$") ~= nil and dl[1]:sub(dspans[1][1] + 1, dspans[1][2]) == "draft" and dspans[2] == nil
+    and vim.fn.strdisplaywidth(dl[1]) == 20, "chat_list says draft where the time goes: " .. dl[1])
   check(many[1]:sub(spans[1][1] + 1, spans[1][2]) == "99+" and many[2]:sub(spans[2][1] + 1, spans[2][2]) == "7"
     and spans[3] == nil, "chat_list returns the span of each count")
 
@@ -412,6 +418,90 @@ return function()
   end), "second send echoes into the chat")
   check(vim.api.nvim_win_get_cursor(S.wins.chat)[1] == vim.api.nvim_buf_line_count(S.bufs.chat),
     "sending scrolls to the sent message even when the view was scrolled up")
+
+  -- Drafts: a chat with unsent text says "draft" and moves to the top of the
+  -- list, the latest edited first, and survives a restart.
+  do
+    local compose_ui = require("whatsapp.ui.compose")
+    local list_lines = function() return vim.api.nvim_buf_get_lines(S.bufs.list, 0, -1, false) end
+    local first_chat = function()
+      for _, l in ipairs(list_lines()) do
+        if l:find("Alice", 1, true) or l:find("Climbing", 1, true) or l:find("Cara", 1, true) then
+          return l
+        end
+      end
+    end
+    check(first_chat():find("Alice", 1, true) ~= nil and first_chat():find("draft", 1, true) == nil, "the chat drops its draft marker once sent: " .. vim.inspect(list_lines()))
+    compose_ui.draft("222@g.us").text = "half written"
+    compose_ui.draft("222@g.us").ts = os.time() - 60
+    list.render()
+    check(first_chat():find("Climbing", 1, true) ~= nil and first_chat():match(" draft$") ~= nil, "a chat with a draft moves to the top and says draft: " .. first_chat())
+    vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "typing to Alice" })
+    vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.bufs.compose })
+    check(wait_for(function() return first_chat():find("Alice", 1, true) ~= nil and first_chat():match(" draft$") ~= nil end, 1000),
+      "typing makes the open chat the latest draft")
+    compose_ui.save()
+    local path = S.opts.store .. "/drafts.json"
+    local saved = vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
+    check(saved["222@g.us"].text == "half written" and saved["111@s.whatsapp.net"].text == "typing to Alice",
+      "drafts are saved beside the store")
+    check(vim.uv.fs_stat(path).mode % 512 == 384, "the drafts file is private to the user")
+    S.drafts["222@g.us"] = nil
+    compose_ui._reload()
+    check(compose_ui.draft_text("222@g.us") == "half written" and S.drafts["222@g.us"].ts ~= nil, "drafts come back after a restart")
+    check(vim.api.nvim_buf_get_lines(S.bufs.compose, 0, -1, false)[1] == "typing to Alice", "a draft being typed is not overwritten by the saved copy")
+    compose_ui.clear("111@s.whatsapp.net")
+    S.drafts["222@g.us"] = nil
+    compose_ui.save()
+    list.render()
+    check(vim.fn.filereadable(path) == 0 and first_chat():find("draft", 1, true) == nil, "no drafts, no file and no marker")
+
+    -- o: pick a contact, write to them; the new chat is listed once it has a draft.
+    local items = wa.new_message_items({
+      { jid = "333@s.whatsapp.net", name = "cara", phone = "333" },
+      { jid = "999@lid", name = "Hidden", phone = "999" },
+      { jid = "444@s.whatsapp.net", name = "", phone = "444" },
+      { jid = "333@s.whatsapp.net", name = "cara", phone = "333" },
+    }, S.chats)
+    check(#items == 3 and items[1].name == "+444" and items[2].name == "cara" and items[3].group and items[3].jid == "222@g.us",
+      "the picker lists contacts and groups by name, numbers for nameless contacts, no lids: " .. vim.inspect(items))
+    local real_request, real_select = client.request, vim.ui.select
+    client.request = function(method, params, cb)
+      if method == "contacts.search" then
+        return cb(nil, { { jid = "333@s.whatsapp.net", name = "Cara", phone = "333" } })
+      end
+      return real_request(method, params, cb)
+    end
+    vim.ui.select = function(choices, opts, cb)
+      check(opts.format_item(choices[1]) == "Cara  +333" or opts.format_item(choices[2]) == "Cara  +333", "the picker shows the number beside the name")
+      for _, c in ipairs(choices) do
+        if c.jid == "333@s.whatsapp.net" then
+          return cb(c)
+        end
+      end
+    end
+    vim.api.nvim_set_current_win(S.wins.list)
+    vim.api.nvim_feedkeys("o", "x", false)
+    vim.cmd("stopinsert")
+    client.request, vim.ui.select = real_request, real_select
+    check(S.current == "333@s.whatsapp.net" and vim.api.nvim_get_current_win() == S.wins.compose, "o opens the picked chat with compose focused")
+    check(compose_bar().str:find("→ Cara", 1, true) ~= nil, "the new chat is named before it has any message")
+    check(first_chat():find("Cara", 1, true) == nil, "a new chat with nothing typed is not listed")
+    vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "hello Cara" })
+    vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.bufs.compose })
+    check(wait_for(function() return first_chat():find("Cara", 1, true) ~= nil and first_chat():match(" draft$") ~= nil end, 1000),
+      "once typed in, the new chat sits at the top as a draft")
+    compose_ui.clear("333@s.whatsapp.net")
+    S.drafts["333@s.whatsapp.net"] = nil
+    -- Later checks hold on to this chat's message list; reopening fetches
+    -- a new one, so put theirs back.
+    local kept = S.messages["111@s.whatsapp.net"]
+    S.messages["111@s.whatsapp.net"] = nil
+    wa.open_chat("111@s.whatsapp.net")
+    wait_for(function() return S.messages["111@s.whatsapp.net"] ~= nil end)
+    S.messages["111@s.whatsapp.net"] = kept
+    require("whatsapp.ui.chat").render()
+  end
 
   -- Media hint sits on the target attachment: under the cursor, else the
   -- newest one. ]m / [m move between attachments.

@@ -13,6 +13,143 @@ function M.draft(jid)
   return S.drafts[jid]
 end
 
+-- Drafts on disk --------------------------------------------------------------
+
+-- Beside the bridge's store, so a second account in another store keeps its
+-- own drafts and logout (which wipes the store) takes them too. A synthetic
+-- account never saves, so recordings start the same every time.
+local function drafts_path()
+  if not S.opts or S.opts.persist_drafts == false or S.opts.fixture then
+    return nil
+  end
+  return S.opts.store .. "/drafts.json"
+end
+
+local loaded = false
+local save_due = false
+
+-- The unsent text of the draft for jid, from its buffer when there is one.
+function M.draft_text(jid)
+  local d = S.drafts[jid]
+  if not d then
+    return ""
+  end
+  if d.buf and vim.api.nvim_buf_is_valid(d.buf) then
+    local lines = vim.api.nvim_buf_get_lines(d.buf, 0, -1, false)
+    return vim.trim(table.concat(lines, "\n"))
+  end
+  return d.text or ""
+end
+
+function M.save()
+  local path = drafts_path()
+  if not path or not loaded then
+    return
+  end
+  local out = {}
+  for jid, d in pairs(S.drafts) do
+    local t = M.draft_text(jid)
+    if t ~= "" then
+      out[jid] = { text = t, ts = d.ts, name = d.name, reply_to = d.reply_to }
+    end
+  end
+  if next(out) == nil then
+    os.remove(path)
+    return
+  end
+  local ok, data = pcall(vim.json.encode, out)
+  if not ok then
+    return
+  end
+  vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p", 448)
+  -- Written aside and renamed, so a crash mid-write never loses the last
+  -- good copy. 0600: drafts are messages nobody has been sent yet.
+  local tmp = path .. ".tmp"
+  local fd = vim.uv.fs_open(tmp, "w", 384)
+  if not fd then
+    return
+  end
+  vim.uv.fs_write(fd, data)
+  vim.uv.fs_close(fd)
+  vim.uv.fs_rename(tmp, path)
+end
+
+-- Typing saves at most twice a second.
+function M.save_soon()
+  if save_due then
+    return
+  end
+  save_due = true
+  vim.defer_fn(function()
+    save_due = false
+    M.save()
+  end, 500)
+end
+
+-- Drafts from the last session. Called once, before the list first renders,
+-- so chats with a draft are at the top from the start.
+function M.load()
+  if loaded then
+    return
+  end
+  loaded = true
+  local path = drafts_path()
+  local f = path and io.open(path, "r")
+  if not f then
+    return
+  end
+  local ok, saved = pcall(vim.json.decode, f:read("*a"), { luanil = { object = true, array = true } })
+  f:close()
+  if not ok or type(saved) ~= "table" then
+    return
+  end
+  for jid, d in pairs(saved) do
+    if type(jid) == "string" and type(d) == "table" and type(d.text) == "string" and d.text ~= "" then
+      local draft = M.draft(jid)
+      if not (draft.buf and vim.api.nvim_buf_is_valid(draft.buf)) then
+        draft.text = d.text
+        draft.ts = tonumber(d.ts) or os.time()
+        draft.name = type(d.name) == "string" and d.name or nil
+        draft.reply_to = type(d.reply_to) == "table" and d.reply_to or nil
+      end
+    end
+  end
+end
+
+-- Tests stand in for a restart by loading again.
+function M._reload()
+  loaded = false
+  M.load()
+end
+
+-- Forget every draft, on disk too: the account they belong to is gone.
+function M.forget()
+  S.drafts = {}
+  local path = drafts_path()
+  if path then
+    os.remove(path)
+  end
+end
+
+local list_due = false
+
+-- The chat list shows which chats hold a draft and puts them first, as
+-- the phone does. Re-render once typing pauses rather than on every key.
+local function changed(jid)
+  if M.draft_text(jid) ~= "" then
+    M.draft(jid).ts = os.time()
+  end
+  M.save_soon()
+  if list_due then
+    return
+  end
+  list_due = true
+  vim.defer_fn(function()
+    list_due = false
+    require("whatsapp.ui.list").render()
+  end, 300)
+end
+
 function M.ensure_buf(jid)
   jid = jid or S.current
   local draft = M.draft(jid)
@@ -29,6 +166,15 @@ function M.ensure_buf(jid)
   vim.bo[buf].swapfile = false
   vim.bo[buf].filetype = "whatsapp-compose"
   draft.buf = buf
+  if draft.text and draft.text ~= "" then
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(draft.text, "\n"))
+    vim.bo[buf].modified = false
+  end
+  draft.text = nil
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+    buffer = buf,
+    callback = function() changed(jid) end,
+  })
 
   local wa = require("whatsapp")
   vim.api.nvim_create_autocmd("BufWriteCmd", {
@@ -64,6 +210,11 @@ function M.clear(jid)
   local buf = M.ensure_buf(jid)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
   vim.bo[buf].modified = false
+  M.draft(jid).ts = nil
+  M.save()
+  -- The chat drops back to its place now, not when the chat list next
+  -- arrives from the bridge.
+  require("whatsapp.ui.list").render()
 end
 
 -- Cut s to at most width display cells, marking the cut with an ellipsis.

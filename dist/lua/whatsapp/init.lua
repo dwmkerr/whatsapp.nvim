@@ -19,6 +19,7 @@ local defaults = {
   list_width = 32,
   unread_count = true, -- show how many messages are unread, in place of the dot
   compose_height = 3,
+  persist_drafts = true, -- keep unsent drafts across restarts, in <store>/drafts.json
   page_size = 100,
   notify = true,
   mark_read_on_view = true,
@@ -52,6 +53,8 @@ local function define_highlights()
   hl("WhatsAppQuote", { link = "Comment" })
   hl("WhatsAppBubble", { link = "Normal" })
   hl("WhatsAppBubbleMe", { link = "DiffAdd" })
+  -- The phone marks drafts in green.
+  hl("WhatsAppDraft", { link = "String" })
 end
 
 local function notify(msg, level)
@@ -138,7 +141,7 @@ local function forget_session()
       vim.api.nvim_buf_delete(draft.buf, { force = true })
     end
   end
-  S.drafts = {}
+  compose.forget()
   S.wins.compose = nil
   require("whatsapp.ui.images").reset()
   chat.render()
@@ -967,6 +970,7 @@ function M.open()
       return
     end
   end
+  compose.load()
   if S.layout_valid() then
     vim.api.nvim_set_current_tabpage(S.tab)
   else
@@ -1039,6 +1043,74 @@ function M.logout()
   end)
 end
 
+-- People to start a chat with: every contact, then every group already
+-- known, by name. Contacts the phone only knows by a linked-device id (lid)
+-- are left out: a message to a lid starts a chat the phone files apart.
+function M.new_message_items(contacts, chats)
+  local items, seen = {}, {}
+  for _, c in ipairs(contacts or {}) do
+    if type(c.jid) == "string" and c.jid:match("@s%.whatsapp%.net$") and not seen[c.jid] then
+      seen[c.jid] = true
+      local name = display.name(c.name or "")
+      items[#items + 1] = { jid = c.jid, name = name ~= "" and name or ("+" .. (c.phone or "")), phone = c.phone }
+    end
+  end
+  for _, c in ipairs(chats or {}) do
+    if c.is_group and not seen[c.jid] then
+      seen[c.jid] = true
+      items[#items + 1] = { jid = c.jid, name = display.name(c.name ~= "" and c.name or c.jid), group = true }
+    end
+  end
+  table.sort(items, function(a, b)
+    local na, nb = a.name:lower(), b.name:lower()
+    if na ~= nb then
+      return na < nb
+    end
+    return a.jid < b.jid
+  end)
+  return items
+end
+
+-- o in the chat list: pick someone, then write to them, as the phone's new
+-- chat button does. The chat only joins the list once there is a draft or
+-- a message, so backing out leaves nothing behind.
+function M.new_message()
+  if not client.running() then
+    notify("not running, run :WhatsApp", vim.log.levels.WARN)
+    return
+  end
+  client.request("contacts.search", { query = "" }, function(err, contacts)
+    if err then
+      notify(err, vim.log.levels.ERROR)
+      return
+    end
+    local items = M.new_message_items(contacts, S.chats)
+    if #items == 0 then
+      notify("no contacts yet", vim.log.levels.WARN)
+      return
+    end
+    vim.ui.select(items, {
+      prompt = "New message",
+      format_item = function(item)
+        if item.group then
+          return item.name .. "  (group)"
+        end
+        local number = "+" .. (item.phone or "")
+        return item.name == number and number or (item.name .. "  " .. number)
+      end,
+    }, function(item)
+      if not item then
+        return
+      end
+      if not S.chat_by_jid[item.jid] then
+        compose.draft(item.jid).name = item.name
+      end
+      M.open_chat(item.jid)
+      M.focus_compose()
+    end)
+  end)
+end
+
 function M.status()
   if not client.running() then
     notify("bridge not running")
@@ -1083,7 +1155,12 @@ function M.setup(opts)
   S.opts.bin = S.opts.bin or (plugin_root() .. "/bin/wa-bridge")
   define_highlights()
   vim.api.nvim_create_autocmd("ColorScheme", { callback = define_highlights })
-  vim.api.nvim_create_autocmd("VimLeavePre", { callback = client.stop })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    callback = function()
+      compose.save()
+      client.stop()
+    end,
+  })
 end
 
 return M

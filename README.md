@@ -42,7 +42,7 @@ Or add it to your plugin manager yourself, see [Installation](#installation). Th
 
 <img src="./docs/chat.svg" align="left" width="66%" alt="A chat with replies, an edit and your own message">
 
-Unread chats show their count on the left. `<CR>` opens a chat, `i` opens it and starts composing, and `:w` sends.
+Unread chats show their count on the left. `<CR>` opens a chat, `i` opens it and starts composing, and `:w` sends. `o` starts a new message to any contact or group.
 
 Read state, typing and presence follow the phone. `g?` shows every key, or see the [keyboard shortcuts](./dist/README.md#use).
 
@@ -82,7 +82,7 @@ Videos show the thumbnail the phone embeds, with the duration under it, in the s
 
 - New messages in other chats show through `vim.notify`. `notify = false` turns this off.
 - While a chat is open and the terminal has focus, contacts see you as online and you see them typing, as on the phone.
-- Each chat keeps its unsent draft and reply target until Neovim exits.
+- A chat with an unsent draft says `draft` and moves to the top of the list, as on the phone. Drafts survive a restart; `persist_drafts = false` keeps them in memory only.
 
 ## Configuration
 

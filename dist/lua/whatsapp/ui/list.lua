@@ -43,15 +43,41 @@ local function keep_chat(c)
   return true
 end
 
--- Chats the current filter lets through, in list order.
+-- Chats the current filter lets through, in list order. Chats with an
+-- unsent draft come first, the latest edited on top, as on the phone. A
+-- chat started with o has no row from the bridge until its first message,
+-- so its draft stands in for one.
 function M.visible_chats()
-  local out = {}
-  for _, c in ipairs(S.chats) do
-    if keep_chat(c) then
-      out[#out + 1] = c
+  local compose = require("whatsapp.ui.compose")
+  local drafted, rest = {}, {}
+  local function add(c)
+    if compose.draft_text(c.jid) ~= "" then
+      drafted[#drafted + 1] = vim.tbl_extend("force", c, { draft = true })
+    else
+      rest[#rest + 1] = c
     end
   end
-  return out
+  for _, c in ipairs(S.chats) do
+    if keep_chat(c) then
+      add(c)
+    end
+  end
+  for jid in pairs(S.drafts) do
+    if not S.chat_by_jid[jid] and compose.draft_text(jid) ~= "" then
+      local c = { jid = jid, name = S.chat_name(jid), last_ts = 0, unread = 0, is_group = jid:match("@g%.us$") ~= nil }
+      if keep_chat(c) then
+        add(c)
+      end
+    end
+  end
+  table.sort(drafted, function(a, b)
+    local ta, tb = S.drafts[a.jid].ts or 0, S.drafts[b.jid].ts or 0
+    if ta ~= tb then
+      return ta > tb
+    end
+    return a.jid < b.jid
+  end)
+  return vim.list_extend(drafted, rest)
 end
 
 local function set_filter(id)
@@ -133,6 +159,8 @@ function M.ensure_buf()
     wa.open_chat(M.jid_under_cursor())
     wa.focus_compose()
   end, "Open chat and compose")
+  -- o opens a new line in a buffer; here it opens a new message.
+  map("o", wa.new_message, "New message: pick a contact or group")
   map("u", M.next_unread, "Next unread chat")
   map("~", function() wa.toggle_unread(M.jid_under_cursor()) end, "Toggle unread")
   map("gU", function() wa.set_unread(M.jid_under_cursor(), true) end, "Mark unread")
@@ -198,7 +226,7 @@ function M.render()
   local buf = M.ensure_buf()
   local width = S.text_width("list", S.opts.list_width)
   local chats = M.visible_chats()
-  local lines, jids, unread, counts, gutter = format.chat_list(chats, width, S.opts.unread_count)
+  local lines, jids, unread, counts, gutter, drafts = format.chat_list(chats, width, S.opts.unread_count)
 
   -- Row 1 is the filter line, or the way back out of the archived view.
   -- The key leads in Special like every other hint; the active chip is bold
@@ -269,6 +297,9 @@ function M.render()
   end
   if #chats == 0 then
     vim.api.nvim_buf_set_extmark(buf, ns, first_row - 1, 0, { line_hl_group = "Comment" })
+  end
+  for i, span in pairs(drafts) do
+    vim.api.nvim_buf_set_extmark(buf, ns, first_row + i - 2, span[1], { end_col = span[2], hl_group = "WhatsAppDraft", priority = 4200 })
   end
   for i, jid in ipairs(jids) do
     if unread[i] then
