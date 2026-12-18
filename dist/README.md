@@ -59,7 +59,7 @@ While a chat is open and the terminal has focus the device is marked online, so 
 
 | Command | What |
 |---|---|
-| `:WhatsApp` | Open (or jump to) the WhatsApp tab |
+| `:WhatsApp` | Open WhatsApp in the current window, or jump to it |
 | `:WhatsApp toggle` | Open or close |
 | `:WhatsApp Alice` | Open and jump to the chat matching "Alice" |
 | `:WhatsApp login` | Show the pairing QR code in the chat pane (`pair` also works) |
@@ -67,6 +67,8 @@ While a chat is open and the terminal has focus the device is marked online, so 
 | `:WhatsApp status` | Bridge status |
 | `:WhatsApp stop` | Close and kill the bridge |
 | `:WhatsApp names` | Swap bare phone numbers for contact names; runs by itself on connect, rarely needed |
+
+The three panes switch like one buffer, listed as `WhatsApp`. Open a file in any pane (`:e`, `:b`, a picker) and it takes over the whole view; `<C-^>` or `:b WhatsApp` brings the panes back with the same chat, draft, scroll position and focus. While switched away you are offline and new messages stay unread. There is one view at a time, so showing the buffer in another window moves it there. `q` closes the view and returns to the buffer it replaced. `open = "tab"` opens it in its own tab instead.
 
 Chat list (left):
 
@@ -92,7 +94,8 @@ Conversation (right):
 |---|---|
 | `i` `a` `o` | Jump to compose buffer in insert mode |
 | `R` | Reply to the message under the cursor |
-| `r` | React to the message under the cursor |
+| `r` | React to the message under the cursor; shows who reacted, and an empty answer takes your reaction back |
+| `Y` | Copy the message under the cursor as it was written |
 | `<CR>` | Media menu: download, open, copy path |
 | `gx` | Open the link under the cursor in the browser; otherwise download the media if needed, then confirm before opening it in its default application |
 | `]m` `[m` | Next / previous media |
@@ -118,7 +121,19 @@ The compose pane appears once a chat is open. With no chat open the right pane s
 
 Multi-line messages work: write several lines, then `:w`.
 
-Each chat keeps its own draft and reply target in memory until Neovim exits. Switching chats or closing the WhatsApp tab preserves unsent drafts. A send response only clears the original draft if it has not been edited while sending.
+Hebrew, Arabic and other right-to-left text reads right to left. Neovim and most terminals draw every row left to right, so the plugin puts each line in display order itself, using the Unicode bidi algorithm. A right-to-left message sits flush right in its bubble, and English words, numbers and links inside it keep their order. `/` and `?` take a search typed as you would write it, and `Y` copies a message as it was written, since a plain yank copies the reordered text. A draft that starts with a right-to-left letter switches the compose pane to Vim's `'rightleft'`. Vim mirrors the whole line there, so English words in that draft show reversed while you type, but the message is sent as written. If your terminal reorders text itself, set `bidi = false`; see [`docs/configuration.md`](../docs/configuration.md#right-to-left-text).
+
+If Hebrew letters look unevenly spaced, your terminal font has no Hebrew and the terminal borrows letters from a proportional font. Each letter still takes one cell, so narrow letters leave gaps. Map Hebrew to a monospaced font that has it, for example in Ghostty:
+
+```
+font-codepoint-map = U+0590-U+05FF,U+FB1D-U+FB4F=Liberation Mono
+```
+
+kitty has `symbol_map` and WezTerm a font fallback list for the same thing.
+
+Reactions show in the bottom edge of the bubble, as on the phone: up to three emoji, most used first, and how many people reacted, `╰─ 😍👍 4 ──── 14:22 ─╯`. In the lines layout they follow the text. They update live. `r` on a message lists who reacted with what; with a reaction of your own there, an empty answer takes it back.
+
+Each chat keeps its own draft and reply target in memory until Neovim exits. Switching chats or closing WhatsApp preserves unsent drafts. A send response only clears the original draft if it has not been edited while sending.
 
 Media shows as a tag in the message: `[image photo.jpg]`, `[video clip.mp4 0:12]`, and voice notes as duration plus waveform, `[voice 0:42 ▁▃▇▂▅▁▇▃▂▁▅▂]`. `⇣` means not downloaded yet, `✓` means the file is in the cache. Links are underlined and open as terminal hyperlinks, whole even when wrapped; `gx` opens the link under the cursor and otherwise acts on media. `<CR>` and `gx` act on the media under the cursor, or on the newest media in the chat when the cursor is elsewhere; that target carries a key hint on a line under it, and `]m` `[m` move between attachments. The compose pane counts as the slot after the last attachment: `]m` past the end returns to compose, `[m` from compose lands on the newest attachment.
 
@@ -136,6 +151,8 @@ require("whatsapp").setup({
   notify = true,            -- vim.notify for messages in chats you are not viewing
   mark_read_on_view = true, -- read receipts for the open chat while the terminal has focus
   default_reaction = "👍",
+  open = "window",          -- or "tab"
+  bidi = true,              -- put right-to-left text in display order; false if the terminal does it
   images = { mode = "auto" }, -- "tag" or "kitty"; auto picks kitty when the terminal supports it
 })
 ```

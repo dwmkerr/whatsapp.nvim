@@ -10,13 +10,16 @@
     { "jid": "447700900107@s.whatsapp.net", "name": "Gus Albright" },
     { "jid": "447700900108@s.whatsapp.net", "name": "Hana Iqbal" },
     { "jid": "447700900109@s.whatsapp.net", "name": "Iris Novak" },
-    { "jid": "447700900110@s.whatsapp.net", "name": "Parcelly" }
+    { "jid": "447700900110@s.whatsapp.net", "name": "Parcelly" },
+    { "jid": "447700900111@s.whatsapp.net", "name": "נועה שחר" }
   ],
   "groups": [
     { "jid": "120363400000000001@g.us", "name": "Boulder Wednesdays" },
     { "jid": "120363400000000002@g.us", "name": "Five-a-side Fridays" },
     { "jid": "120363400000000003@g.us", "name": "Allotment Society" },
-    { "jid": "120363400000000004@g.us", "name": "Book Club" }
+    { "jid": "120363400000000004@g.us", "name": "Book Club" },
+    { "jid": "120363400000000009@g.us", "name": "ועד הבית" },
+    { "jid": "120363400000000010@g.us", "name": "Supper Club" }
   ],
   "events": [
     {
@@ -114,7 +117,7 @@
     },
     {
       "type": "history",
-      "note": "Last history chunk: chats with nothing unread, and one marked unread by hand on the phone.",
+      "note": "Last history chunk: chats with nothing unread, and one marked unread by hand on the phone. Noa writes in Hebrew, right to left, mixed with English, times, prices, brackets, a link, a photo caption, a reply and a paragraph long enough to wrap; in the house committee group (ועד הבית) Hebrew, English and Arabic meet.",
       "progress": 100,
       "delay_ms": 600,
       "conversations": [
@@ -164,6 +167,48 @@
           "jid": "447700900104@s.whatsapp.net",
           "messages": [
             { "id": "DEV01", "text": "Can you look at my bike this weekend?", "at": "-14h" }
+          ]
+        },
+        {
+          "jid": "447700900111@s.whatsapp.net",
+          "messages": [
+            { "id": "NOA01", "text": "היי! מה שלומך?", "at": "-122h" },
+            { "id": "NOA02", "from": "me", "text": "בסדר גמור, תודה 🙂", "at": "-121h50m" },
+            { "id": "NOA03", "text": "נפגשים ביום שלישי ב-18:30 בקפה (ליד הים)?", "at": "-121h45m" },
+            { "id": "NOA04", "from": "me", "text": "Sure, see you there", "at": "-121h40m" },
+            { "id": "NOA05", "text": "מעולה! הנה הכתובת: https://maps.example.com/cafe?id=42", "reply_to": "NOA04", "at": "-121h35m" },
+            { "id": "NOA06", "media": "image", "caption": "הנוף מהמרפסת", "at": "-121h30m" },
+            { "id": "NOA07", "text": "אם אתה מגיע ברכבת, תרד בתחנה המרכזית ותלך עשר דקות לכיוון הים. אני אחכה בחוץ עם הכלב.", "at": "-121h20m" },
+            { "id": "NOA08", "text": "המחיר הוא 45 ₪ לאדם, כולל WiFi", "at": "-121h10m" }
+          ]
+        },
+        {
+          "jid": "120363400000000009@g.us",
+          "name": "ועד הבית",
+          "messages": [
+            { "id": "VH01", "from": "447700900111@s.whatsapp.net", "text": "תזכורת: אסיפת דיירים ביום חמישי בשעה 20:00", "at": "-124h" },
+            { "id": "VH02", "from": "447700900101@s.whatsapp.net", "text": "I'll be there, can someone translate?", "at": "-123h50m" },
+            { "id": "VH03", "from": "me", "text": "אני אתרגם 👍", "at": "-123h45m" },
+            { "id": "VH04", "from": "447700900108@s.whatsapp.net", "text": "مرحبا، سأكون هناك الساعة ٨", "at": "-123h40m" }
+          ]
+        },
+        {
+          "jid": "120363400000000010@g.us",
+          "name": "Supper Club",
+          "messages": [
+            { "id": "SC01", "from": "447700900108@s.whatsapp.net", "text": "Friday at mine, I'm doing the lasagne", "at": "-8h",
+              "reactions": [
+                { "from": "447700900101@s.whatsapp.net", "emoji": "😍" },
+                { "from": "me", "emoji": "😍" },
+                { "from": "447700900104@s.whatsapp.net", "emoji": "👍" },
+                { "from": "447700900102@s.whatsapp.net", "emoji": "😍" }
+              ] },
+            { "id": "SC02", "from": "me", "text": "I'll bring dessert", "at": "-7h50m",
+              "reactions": [
+                { "from": "447700900108@s.whatsapp.net", "emoji": "❤️" },
+                { "from": "447700900102@s.whatsapp.net", "emoji": "👍" }
+              ] },
+            { "id": "SC03", "from": "447700900104@s.whatsapp.net", "text": "Can someone pick up wine on the way?", "at": "-7h40m" }
           ]
         }
       ]
@@ -262,6 +307,22 @@
       "chat": "120363400000000008@g.us", "id": "QN01", "from": "447700900103@s.whatsapp.net",
       "text": "Welcome! Thursday at 8, the Lamb",
       "delay_ms": 400
+    },
+    {
+      "type": "message",
+      "note": "Reactions while the plugin is open: Dev reacts to the wine question, then changes it, and Bram takes back his thumbs up on my message.",
+      "chat": "120363400000000010@g.us", "id": "SC04", "from": "447700900104@s.whatsapp.net",
+      "react_to": "SC03", "reaction": "🙏", "delay_ms": 1500
+    },
+    {
+      "type": "message",
+      "chat": "120363400000000010@g.us", "id": "SC05", "from": "447700900104@s.whatsapp.net",
+      "react_to": "SC03", "reaction": "🍷", "delay_ms": 1500
+    },
+    {
+      "type": "message",
+      "chat": "120363400000000010@g.us", "id": "SC06", "from": "447700900102@s.whatsapp.net",
+      "react_to": "SC02", "reaction": "", "delay_ms": 1500
     },
     {
       "type": "message",

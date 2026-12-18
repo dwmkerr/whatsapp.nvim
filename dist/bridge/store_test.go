@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -260,5 +261,50 @@ func TestOlderStoresAskForTheArchiveOnce(t *testing.T) {
 			}
 			s.Close()
 		}
+	}
+}
+
+func TestReactionsReplaceAndTakeBack(t *testing.T) {
+	s, err := OpenStore(t.TempDir() + "/m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const chat, ada, bram = "g@g.us", "1@s.whatsapp.net", "2@s.whatsapp.net"
+	set := func(sender, emoji string, ts int64) bool {
+		t.Helper()
+		changed, err := s.SetReaction(chat, "M1", sender, emoji, ts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return changed
+	}
+	current := func() string {
+		t.Helper()
+		rows, err := s.Reactions(chat, []string{"M1", "M2"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.Sender[:1]+r.Emoji)
+		}
+		return strings.Join(out, " ")
+	}
+	set(ada, "👍", 100)
+	set(bram, "❤️", 200)
+	if !set(ada, "😂", 300) || current() != "2❤️ 1😂" {
+		t.Errorf("a new reaction replaces the old one: %q", current())
+	}
+	if set(ada, "👍", 250) || current() != "2❤️ 1😂" {
+		t.Errorf("an older copy arriving late changes nothing: %q", current())
+	}
+	if !set(bram, "", 400) || current() != "1😂" {
+		t.Errorf("an empty reaction takes it back: %q", current())
+	}
+	if set(bram, "❤️", 350) || current() != "1😂" {
+		t.Errorf("a reaction older than its removal stays removed: %q", current())
+	}
+	if set(ada, "😂", 500) {
+		t.Errorf("the same reaction again is no change")
 	}
 }
