@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,14 +56,40 @@ func TestSyntheticFixtureReplaysThroughTheBridge(t *testing.T) {
 	w, out := replayFixture(t, syntheticFixture)
 	by := chatsByName(t, w)
 
-	if len(by) != 18 {
-		t.Fatalf("want 18 chats, got %d: %v", len(by), by)
+	if len(by) != 19 {
+		t.Fatalf("want 19 chats, got %d: %v", len(by), by)
 	}
 	if c, ok := by["ועד הבית"]; !ok || !c.IsGroup {
 		t.Errorf("a group named in Hebrew keeps its name: %+v", c)
 	}
 	if _, ok := by["נועה שחר"]; !ok {
 		t.Errorf("a contact named in Hebrew keeps her name")
+	}
+	club := by["Supper Club"].JID
+	club3, err := w.ListMessages(club, 50, 0)
+	if err != nil || len(club3) != 3 {
+		t.Fatalf("reactions are not messages of their own: %v %+v", err, club3)
+	}
+	got := map[string]string{}
+	for _, m := range club3 {
+		var parts []string
+		for _, r := range m.Reactions {
+			parts = append(parts, fmt.Sprintf("%s%d%v:%s", r.Emoji, r.Count, r.Mine, strings.Join(r.Who, ",")))
+		}
+		got[m.ID] = strings.Join(parts, " ")
+	}
+	want := map[string]string{
+		"SC01": "😍3true:Ada Fenwick,me,Bram Okafor 👍1false:Dev Patel-Ruiz",
+		"SC02": "❤️1false:Hana Iqbal",
+		"SC03": "🍷1false:Dev Patel-Ruiz",
+	}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("reactions on %s: got %q, want %q", id, got[id], w)
+		}
+	}
+	if !strings.Contains(out.String(), `"event":"message.reacted"`) {
+		t.Errorf("live reactions reach the editor")
 	}
 	if c := by["Boulder Wednesdays"]; !c.IsGroup || c.Unread != 4 {
 		t.Errorf("group keeps its name and counts the offline message: %+v", c)

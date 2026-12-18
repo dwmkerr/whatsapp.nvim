@@ -94,7 +94,7 @@ Conversation (right):
 |---|---|
 | `i` `a` `o` | Jump to compose buffer in insert mode |
 | `R` | Reply to the message under the cursor |
-| `r` | React to the message under the cursor |
+| `r` | React to the message under the cursor; shows who reacted, and an empty answer takes your reaction back |
 | `Y` | Copy the message under the cursor as it was written |
 | `<CR>` | Media menu: download, open, copy path |
 | `gx` | Open the link under the cursor in the browser; otherwise download the media if needed, then confirm before opening it in its default application |
@@ -130,6 +130,8 @@ font-codepoint-map = U+0590-U+05FF,U+FB1D-U+FB4F=Liberation Mono
 ```
 
 kitty has `symbol_map` and WezTerm a font fallback list for the same thing.
+
+Reactions show in the bottom edge of the bubble, as on the phone: up to three emoji, most used first, and how many people reacted, `╰─ 😍👍 4 ──── 14:22 ─╯`. In the lines layout they follow the text. They update live. `r` on a message lists who reacted with what; with a reaction of your own there, an empty answer takes it back.
 
 Each chat keeps its own draft and reply target in memory until Neovim exits. Switching chats or closing WhatsApp preserves unsent drafts. A send response only clears the original draft if it has not been edited while sending.
 

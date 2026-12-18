@@ -185,6 +185,37 @@ return function()
     "with bidi off, text is left in logical order for a terminal that reorders it")
   bidi.enabled = true
 
+  -- Reactions: a badge in the bubble's bottom edge, most used first, the
+  -- total when more than one person reacted.
+  local reacted = { id = "r1", chat_jid = "g", sender = "x", sender_name = "Ada", text = "Lasagne on Friday", ts = 1760400000,
+    from_me = false, reactions = {
+      { emoji = "😍", count = 3, mine = true, who = { "Bram", "me", "Cleo" } },
+      { emoji = "👍", count = 1, who = { "Dev" } },
+    } }
+  check(format.reaction_badge(reacted) == "😍👍 4", "the badge shows each emoji once and the total: " .. tostring(format.reaction_badge(reacted)))
+  check(format.reaction_badge({ reactions = { { emoji = "❤️", count = 1, who = { "Ada" } } } }) == "❤️", "one reaction shows no count")
+  check(format.reaction_badge({ reactions = {} }) == nil and format.reaction_badge({}) == nil, "no reactions, no badge")
+  local rlines, _, rspans = format.bubbles({ reacted }, true, 40)
+  local rfoot_row = vim.iter(ipairs(rlines)):find(function(_, l) return l:find("╰", 1, true) end)
+  local rfoot = rlines[rfoot_row]
+  check(vim.startswith(rfoot, "╰─ 😍👍 4 ─") and rfoot:match("─ %d%d:%d%d ─╯$") ~= nil, "the badge sits in the bubble's bottom edge, left of the time: " .. rfoot)
+  check(vim.fn.strdisplaywidth(rfoot) == vim.fn.strdisplaywidth(rlines[rfoot_row - 1]), "the edge with a badge keeps the bubble's width")
+  check(vim.iter(rspans):any(function(sp) return sp[1] == rfoot_row - 1 and sp[4] == "WhatsAppReaction"
+    and rfoot:sub(sp[2] + 1, sp[3]) == "😍👍 4" end), "the badge has its own highlight")
+  local tiny = { id = "r2", chat_jid = "g", sender = "x", sender_name = "A", text = "ok", ts = 1760400000, from_me = false,
+    reactions = { { emoji = "👍", count = 2, who = { "B", "C" } }, { emoji = "😂", count = 1, who = { "D" } },
+      { emoji = "🎉", count = 1, who = { "E" } }, { emoji = "🙏", count = 1, who = { "F" } } } }
+  local tlines = format.bubbles({ tiny }, true, 40)
+  check(vim.iter(tlines):all(function(l)
+      local boxed = vim.startswith(l, "╭") or vim.startswith(l, "│") or vim.startswith(l, "╰")
+      return not boxed or vim.fn.strdisplaywidth(l) == vim.fn.strdisplaywidth(tlines[#tlines])
+    end)
+    and tlines[#tlines]:find("👍😂🎉 5", 1, true) ~= nil, "a short message widens its bubble for the badge, three emoji at most: " .. tlines[#tlines])
+  local plines, _, pspans = format.conversation({ reacted }, true)
+  check(plines[#plines]:match("Lasagne on Friday  😍👍 4$") ~= nil, "the lines layout puts the badge after the text: " .. plines[#plines])
+  check(vim.iter(pspans):any(function(sp) return sp[4] == "WhatsAppReaction" and plines[#plines]:sub(sp[2] + 1, sp[3]) == "😍👍 4" end),
+    "and highlights it")
+
   -- Now the real UI against the fake bridge.
   local wa = require("whatsapp")
   wa.setup({ bin = root .. "/test/fake-bridge.sh", store = vim.fn.tempname(), notify = false, layout = "lines" })
@@ -621,6 +652,34 @@ return function()
   S.chat_by_jid["111@s.whatsapp.net"].name = saved_name
   table.remove(msgs)
   vim.fn.setreg("/", "")
+  chat.render()
+
+  -- Reactions arrive live, and r shows who reacted and can take ours back.
+  local last_msg = msgs[#msgs]
+  events["message.reacted"]({ chat_jid = "111@s.whatsapp.net", id = last_msg.id,
+    reactions = { { emoji = "👍", count = 2, mine = true, who = { "Alice", "me" } } } })
+  check(table.concat(vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false), "\n"):find("👍 2", 1, true) ~= nil,
+    "a live reaction shows on its message")
+  local real_input, real_request = vim.ui.input, client.request
+  local asked, sent_react
+  vim.ui.input = function(opts, cb) asked = opts.prompt; cb("") end
+  client.request = function(method, params, cb)
+    if method ~= "message.react" then return real_request(method, params, cb) end
+    sent_react = params
+    cb(nil, {})
+  end
+  wa.react_to(last_msg)
+  check(asked:find("👍 Alice, You", 1, true) ~= nil and asked:find("empty removes 👍", 1, true) ~= nil,
+    "r names who reacted and offers to take ours back: " .. tostring(asked))
+  check(sent_react and sent_react.emoji == "" and last_msg.reactions and #last_msg.reactions == 0,
+    "an empty answer takes our reaction back")
+  check(table.concat(vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false), "\n"):find("👍 2", 1, true) == nil,
+    "and the badge goes")
+  wa.react_to(last_msg)
+  check(asked:find("empty = " .. S.opts.default_reaction, 1, true) ~= nil and sent_react.emoji == S.opts.default_reaction,
+    "without a reaction of ours, an empty answer sends the default")
+  vim.ui.input, client.request = real_input, real_request
+  last_msg.reactions = nil
   chat.render()
 
   -- Inline images: pure helpers first, then the kitty pipeline end to end

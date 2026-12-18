@@ -50,7 +50,8 @@ type fixtureName struct {
 // fixtureEvent is one entry in the timeline. Type picks which fields apply:
 //
 //	history          progress, conversations
-//	message          chat, from, id, text, media, caption, reply_to, quoted_text, quoted_from, push_name, at
+//	message          chat, from, id, text, media, caption, reply_to, quoted_text, quoted_from, push_name, at;
+//	                 react_to and reaction make it a reaction ("" takes one back)
 //	mark_read        chat, read, full_sync, at
 //	archive          chat, archived, full_sync, at
 //	read_receipt     chat, ids, at
@@ -136,6 +137,17 @@ type fixtureMsg struct {
 	// HistoryNotice makes this the notice a member sends when they add
 	// people to a group and share recent messages with them.
 	HistoryNotice *fixtureHistory `json:"history_notice,omitempty"`
+	// ReactTo and Reaction make this a reaction to an earlier message; an
+	// empty reaction takes the sender's back. A pointer, so "" is not lost.
+	ReactTo  string  `json:"react_to,omitempty"`
+	Reaction *string `json:"reaction,omitempty"`
+	// Reactions travel with a message in history, as the phone sends them.
+	Reactions []fixtureReaction `json:"reactions,omitempty"`
+}
+
+type fixtureReaction struct {
+	From  string `json:"from,omitempty"` // as in a message
+	Emoji string `json:"emoji"`
 }
 
 type fixtureHistory struct {
@@ -203,6 +215,12 @@ func parseFixtureJID(s string) (types.JID, error) {
 // message builds the content of m. key is m's own key, which an edit
 // points back through.
 func (fx *fixture) message(m fixtureMsg, key *waCommon.MessageKey) *waE2E.Message {
+	if m.ReactTo != "" {
+		return &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{
+			Key:  &waCommon.MessageKey{RemoteJID: key.RemoteJID, ID: proto.String(m.ReactTo)},
+			Text: proto.String(*m.Reaction),
+		}}
+	}
 	if m.EditOf != "" {
 		target := proto.Clone(key).(*waCommon.MessageKey)
 		target.ID = proto.String(m.EditOf)
@@ -340,6 +358,17 @@ func (fx *fixture) checkMsg(chat types.JID, m fixtureMsg, id string) error {
 	if m.EditKind != "" && m.EditOf == "" {
 		return fmt.Errorf("message %s has edit_kind but no edit_of", id)
 	}
+	if (m.ReactTo == "") != (m.Reaction == nil) {
+		return fmt.Errorf("message %s: react_to and reaction go together", id)
+	}
+	for _, r := range m.Reactions {
+		if chat.Server == types.GroupServer && r.From == "" {
+			return fmt.Errorf("message %s: a reaction in a group needs from", id)
+		}
+		if _, _, err := fx.sender(chat, r.From); err != nil {
+			return fmt.Errorf("message %s: reaction from %q: %w", id, r.From, err)
+		}
+	}
 	if m.HDOf != "" && m.Media != "image" && m.Media != "video" {
 		return fmt.Errorf("message %s: hd_of needs media image or video", id)
 	}
@@ -405,11 +434,23 @@ func (fx *fixture) webMessage(chat types.JID, m fixtureMsg, n int) (*waWeb.WebMe
 	if chat.Server == types.GroupServer && !fromMe {
 		key.Participant = proto.String(sender.String())
 	}
+	var reactions []*waWeb.Reaction
+	for i, r := range m.Reactions {
+		from, mine, _ := fx.sender(chat, r.From)
+		rk := &waCommon.MessageKey{RemoteJID: proto.String(chat.String()), FromMe: proto.Bool(mine), ID: proto.String(fmt.Sprintf("%s-R%d", id, i))}
+		if chat.Server == types.GroupServer && !mine {
+			rk.Participant = proto.String(from.String())
+		}
+		reactions = append(reactions, &waWeb.Reaction{
+			Key: rk, Text: proto.String(r.Emoji), SenderTimestampMS: proto.Int64(ts.UnixMilli() + int64(i+1)*60000),
+		})
+	}
 	return &waWeb.WebMessageInfo{
 		Key:              key,
 		Message:          fx.message(m, key),
 		MessageTimestamp: proto.Uint64(uint64(ts.Unix())),
 		PushName:         strOrNil(m.PushName),
+		Reactions:        reactions,
 	}, nil
 }
 
