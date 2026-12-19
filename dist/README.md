@@ -62,6 +62,7 @@ While a chat is open and the terminal has focus the device is marked online, so 
 | `:WhatsApp` | Open (or jump to) the WhatsApp tab |
 | `:WhatsApp toggle` | Open or close |
 | `:WhatsApp Alice` | Open and jump to the chat matching "Alice" |
+| `:WhatsApp new` | Start a new message: pick a contact or group |
 | `:WhatsApp login` | Show the pairing QR code in the chat pane (`pair` also works) |
 | `:WhatsApp logout` | Unlink this device from your phone and forget the local session |
 | `:WhatsApp status` | Bridge status |
@@ -74,6 +75,7 @@ Chat list (left):
 |---|---|
 | `<CR>` `l` | Open chat |
 | `i` | Open chat and start composing |
+| `o` | New message: pick a contact or group, then compose |
 | `u` | Jump to next unread chat |
 | `f` | Cycle the filter: all / unread / groups |
 | `<CR>` on Archived | Open archived chats; `q` or `<BS>` goes back |
@@ -118,7 +120,7 @@ The compose pane appears once a chat is open. With no chat open the right pane s
 
 Multi-line messages work: write several lines, then `:w`.
 
-Each chat keeps its own draft and reply target in memory until Neovim exits. Switching chats or closing the WhatsApp tab preserves unsent drafts. A send response only clears the original draft if it has not been edited while sending.
+Each chat keeps its own draft and reply target. A chat with an unsent draft says `draft` in the list and moves to the top, the latest edited first, as on the phone. Drafts are saved to `drafts.json` in the store directory (readable only by you) and come back after a restart; set `persist_drafts = false` to keep them in memory only. Logging out deletes them. A send response only clears the original draft if it has not been edited while sending.
 
 Media shows as a tag in the message: `[image photo.jpg]`, `[video clip.mp4 0:12]`, and voice notes as duration plus waveform, `[voice 0:42 ▁▃▇▂▅▁▇▃▂▁▅▂]`. `⇣` means not downloaded yet, `✓` means the file is in the cache. Links are underlined and open as terminal hyperlinks, whole even when wrapped; `gx` opens the link under the cursor and otherwise acts on media. `<CR>` and `gx` act on the media under the cursor, or on the newest media in the chat when the cursor is elsewhere; that target carries a key hint on a line under it, and `]m` `[m` move between attachments. The compose pane counts as the slot after the last attachment: `]m` past the end returns to compose, `[m` from compose lands on the newest attachment.
 
@@ -132,6 +134,7 @@ require("whatsapp").setup({
   list_width = 32,
   unread_count = false,     -- show how many messages are unread, left of the time
   compose_height = 3,
+  persist_drafts = true,   -- unsent drafts survive a restart
   page_size = 100,          -- messages per page
   notify = true,            -- vim.notify for messages in chats you are not viewing
   mark_read_on_view = true, -- read receipts for the open chat while the terminal has focus

@@ -5,6 +5,7 @@ local M = {}
 local commands = {
   { ":WhatsApp", "open, or jump to the WhatsApp tab" },
   { ":WhatsApp Alice", "open the chat matching Alice" },
+  { ":WhatsApp new", "new message: pick a contact or group" },
   { ":WhatsApp login", "link this device (shows the QR code)" },
   { ":WhatsApp logout", "unlink this device" },
   { ":WhatsApp stop", "close and stop the bridge" },
@@ -14,6 +15,7 @@ local keys = {
   list = {
     { "<CR> l", "open chat" },
     { "i", "open chat and compose" },
+    { "o", "new message: pick a contact or group" },
     { "u", "next unread chat" },
     { "f", "filter: all / unread / groups" },
     { "<CR>", "on Archived: archived chats" },
