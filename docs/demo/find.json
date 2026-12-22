@@ -1,0 +1,108 @@
+{
+  "label": "Searching for a contact with g/, writing to them, and the draft at the top of the list",
+  "cols": 78,
+  "rows": 22,
+  "hour": 14,
+  "config": "user",
+  "fixture": "../../dist/test/fixtures/synthetic.json",
+  "prompt": "% ",
+  "theme": {
+    "note": "Ghostty with the One Dark palette, as on the maintainer's machine.",
+    "font": "Monaco",
+    "fg": "abb2bf",
+    "bg": "21252b",
+    "cursor": "abb2bf",
+    "palette": [
+      "21252b",
+      "e06c75",
+      "98c379",
+      "e5c07b",
+      "61afef",
+      "c678dd",
+      "56b6c2",
+      "abb2bf",
+      "767676",
+      "e06c75",
+      "98c379",
+      "e5c07b",
+      "61afef",
+      "c678dd",
+      "56b6c2",
+      "d7dae1"
+    ]
+  },
+  "beats": [
+    {
+      "type": "vi",
+      "cps": 20
+    },
+    {
+      "keys": "\r",
+      "until": "buffers"
+    },
+    {
+      "type": ":WhatsApp",
+      "cps": 30
+    },
+    {
+      "keys": "\r"
+    },
+    {
+      "until": "Ada Fenwick",
+      "timeout": 40
+    },
+    {
+      "until": "connected ·",
+      "timeout": 40
+    },
+    {
+      "hold": 0.8
+    },
+    {
+      "type": "g/",
+      "cps": 6
+    },
+    {
+      "hold": 0.6
+    },
+    {
+      "type": "Hana",
+      "cps": 5
+    },
+    {
+      "hold": 1.6
+    },
+    {
+      "keys": "\u000e",
+      "dt": 0.3
+    },
+    {
+      "hold": 1.0
+    },
+    {
+      "keys": "\r",
+      "dt": 0.3
+    },
+    {
+      "hold": 0.8
+    },
+    {
+      "type": "Are you coming on Sunday?",
+      "cps": 16
+    },
+    {
+      "hold": 0.5
+    },
+    {
+      "keys": "\u001b",
+      "dt": 0.3
+    },
+    {
+      "keys": "\t",
+      "dt": 0.3
+    },
+    {
+      "hold": 3.0
+    }
+  ]
+}

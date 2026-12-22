@@ -42,9 +42,19 @@ Or add it to your plugin manager yourself, see [Installation](#installation). Th
 
 <img src="./docs/chat.svg" align="left" width="66%" alt="A chat with replies, an edit and your own message">
 
-Unread chats show their count on the left. `<CR>` opens a chat, `i` opens it and starts composing, and `:w` sends. `g/` finds any chat or contact, including people you have no chat with yet, from any pane.
+Unread chats show their count on the left. `<CR>` opens a chat, `i` opens it and starts composing, and `:w` sends.
 
 Read state, typing and presence follow the phone. `g?` shows every key, or see the [keyboard shortcuts](./dist/README.md#use).
+
+<br clear="left">
+
+### Find
+
+<img src="./docs/find.svg" align="left" width="66%" alt="Searching for a contact with g/, writing to them, and the draft at the top of the list">
+
+`g/` searches your chats and contacts from any pane, filtering the list as you type. Contacts you have no chat with yet show as `new`; `<CR>` opens one and you can start writing.
+
+A chat with an unsent message says `draft` and stays at the top of the list, even after a restart.
 
 <br clear="left">
 
@@ -82,7 +92,6 @@ Videos show the thumbnail the phone embeds, with the duration under it, in the s
 
 - New messages in other chats show through `vim.notify`. `notify = false` turns this off.
 - While a chat is open and the terminal has focus, contacts see you as online and you see them typing, as on the phone.
-- A chat with an unsent draft says `draft` and moves to the top of the list, as on the phone. Drafts survive a restart; `persist_drafts = false` keeps them in memory only.
 
 ## Configuration
 
