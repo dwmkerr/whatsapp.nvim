@@ -464,7 +464,21 @@ function M.search(query, contacts)
     style = "minimal",
     zindex = 60,
   })
-  vim.wo[s.win].winhighlight = "Normal:WhatsAppSearch"
+  -- User configs turn numbers on as insert mode starts; a prompt has none,
+  -- as the panes have none.
+  local function plain()
+    if vim.api.nvim_win_is_valid(s.win) then
+      for k, v in pairs({ number = false, relativenumber = false, signcolumn = "no", foldcolumn = "0", cursorline = false }) do
+        vim.wo[s.win][k] = v
+      end
+      vim.wo[s.win].winhighlight = "Normal:WhatsAppSearch"
+    end
+  end
+  plain()
+  vim.api.nvim_create_autocmd({ "InsertEnter", "WinEnter", "BufWinEnter" }, {
+    buffer = buf,
+    callback = function() vim.schedule(plain) end,
+  })
   if s.query ~= "" then
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Search: " .. s.query })
   end
