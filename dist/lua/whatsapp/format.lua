@@ -31,9 +31,10 @@ end
 -- wide as the widest count shown, so a list of single digits keeps the
 -- dot's width. Counts from a history sync are approximate, so they stop at
 -- 99+. A chat with an unsent draft says "draft" where the time goes, as
--- the phone's list does. Returns lines, jids per line, which lines are
--- unread, the byte span of each count, the display width of the left column
--- and the byte span of each "draft".
+-- the phone's list does, and a contact with no chat (in a search) says
+-- "new". Returns lines, jids per line, which lines are unread, the byte
+-- span of each count, the display width of the left column and the byte
+-- span and highlight of each "draft" or "new".
 function M.chat_list(chats, width, show_counts)
   local lines, jids, unread, counts, drafts = {}, {}, {}, {}, {}
   local marks, gutter = {}, 1
@@ -50,7 +51,7 @@ function M.chat_list(chats, width, show_counts)
   for i, c in ipairs(chats) do
     local mark = marks[i]
     local pad = string.rep(" ", gutter - vim.fn.strdisplaywidth(mark))
-    local right = c.draft and "draft" or M.short_time(c.last_ts)
+    local right = c.draft and "draft" or c.new and "new" or M.short_time(c.last_ts)
     local name_width = math.max(4, width - gutter - 1 - #right - 1)
     lines[i] = pad .. mark .. " " .. pad_right(text.name(c.name ~= "" and c.name or c.jid), name_width) .. " " .. right
     jids[i] = c.jid
@@ -58,8 +59,8 @@ function M.chat_list(chats, width, show_counts)
     if show_counts and mark ~= "" then
       counts[i] = { #pad, #pad + #mark }
     end
-    if c.draft then
-      drafts[i] = { #lines[i] - #right, #lines[i] }
+    if c.draft or c.new then
+      drafts[i] = { #lines[i] - #right, #lines[i], c.draft and "WhatsAppDraft" or "Comment" }
     end
   end
   return lines, jids, unread, counts, gutter, drafts

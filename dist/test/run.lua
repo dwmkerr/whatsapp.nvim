@@ -469,34 +469,48 @@ return function()
     check(#items == 4 and items[1].jid == "111@s.whatsapp.net" and not items[1].new and items[2].jid == "222@g.us"
       and items[3].name == "+444" and items[3].new and items[4].name == "cara" and items[4].new,
       "chats come first in list order, then contacts without a chat by name, no lids or duplicates: " .. vim.inspect(items))
-    check(wa.find_label(items[1]) == "Alice  +111" and wa.find_label(items[2]) == "Climbing  group  archived"
-      and wa.find_label(items[3]) == "+444  new" and wa.find_label(items[4]) == "cara  +333  new",
-      "each row says what it is: " .. vim.inspect(vim.tbl_map(wa.find_label, items)))
     local only = wa.find_items({ { jid = "333@s.whatsapp.net", name = "Cara", phone = "333" } }, { { jid = "111@s.whatsapp.net", name = "Alice" } }, "CAR")
     check(#only == 1 and only[1].jid == "333@s.whatsapp.net", "a query matches names without case")
     check(#wa.find_items({}, { { jid = "111@s.whatsapp.net", name = "Alice" } }, "111") == 1, "a query matches numbers too")
 
-    local real_request, real_select = client.request, vim.ui.select
-    local pick
+    local real_request = client.request
     client.request = function(method, params, cb)
       if method == "contacts.search" then
         return cb(nil, { { jid = "333@s.whatsapp.net", name = "Cara", phone = "333" } })
       end
       return real_request(method, params, cb)
     end
-    vim.ui.select = function(choices, opts, cb)
-      check(opts.format_item(choices[#choices]) == "Cara  +333  new", "the picker ends with contacts that have no chat")
-      for _, c in ipairs(choices) do
-        if c.jid == pick then
-          return cb(c)
-        end
-      end
+    for _, b in ipairs({ S.bufs.list, S.bufs.chat, S.bufs.compose }) do
+      check(vim.fn.maparg("g/", "n", false, true).buffer == 1 or vim.api.nvim_buf_call(b, function()
+        return vim.fn.maparg("g/", "n", false, true).buffer == 1
+      end), "g/ is mapped in every pane")
     end
-    pick = "333@s.whatsapp.net"
+    local function search_buf()
+      return vim.bo[vim.api.nvim_get_current_buf()].filetype == "whatsapp-search" and vim.api.nvim_get_current_buf() or nil
+    end
+    local function type_search(text)
+      vim.api.nvim_buf_set_lines(search_buf(), 0, -1, false, { "Search: " .. text })
+      vim.api.nvim_exec_autocmds("TextChangedI", { buffer = search_buf() })
+    end
+    local function list_rows()
+      local out = list_lines()
+      table.remove(out, 1)
+      return out
+    end
     vim.api.nvim_set_current_win(S.wins.list)
-    vim.api.nvim_feedkeys("g/", "x", false)
+    wa.find()
+    check(list.searching() and search_buf() ~= nil, "g/ opens a search prompt over the list")
+    check(wait_for(function()
+      local rows = list_rows()
+      return #rows == 3 and rows[1]:find("Alice", 1, true) and rows[2]:find("Climbing", 1, true)
+        and rows[3]:find("Cara", 1, true) and rows[3]:match(" new$")
+    end, 1000), "the search lists chats, then contacts with no chat marked new: " .. vim.inspect(list_rows()))
+    type_search("CAR")
+    check(#list_rows() == 1 and list_rows()[1]:find("Cara", 1, true), "typing filters the list in place: " .. vim.inspect(list_rows()))
+    list.search_accept()
     check(wait_for(function() return S.current == "333@s.whatsapp.net" end, 2000) and vim.api.nvim_get_current_win() == S.wins.compose,
-      "g/ on a contact with no chat opens it with compose focused")
+      "<CR> on a contact with no chat opens it with compose focused")
+    check(not list.searching() and list_lines()[1]:find("All", 1, true), "the full list comes back")
     vim.cmd("stopinsert")
     check(compose_bar().str:find("→ Cara", 1, true) ~= nil, "the new chat is named before it has any message")
     check(first_chat():find("Cara", 1, true) == nil, "a new chat with nothing typed is not listed")
@@ -506,18 +520,30 @@ return function()
       "once typed in, the new chat sits at the top as a draft")
     compose_ui.clear("333@s.whatsapp.net")
     S.drafts["333@s.whatsapp.net"] = nil
-    -- From compose too, and an existing chat opens for reading.
-    pick = "111@s.whatsapp.net"
+    -- From compose too; moving wraps, and an existing chat opens for reading.
     vim.api.nvim_set_current_win(S.wins.compose)
-    vim.api.nvim_feedkeys("g/", "x", false)
+    wa.find()
+    type_search("i")
+    local before = vim.api.nvim_win_get_cursor(S.wins.list)[1]
+    list.search_move(1)
+    check(vim.api.nvim_win_get_cursor(S.wins.list)[1] == before + 1, "<C-n> moves the highlighted result")
+    list.search_move(-1)
+    list.search_accept()
     check(wait_for(function() return S.current == "111@s.whatsapp.net" end, 2000) and vim.api.nvim_get_current_win() == S.wins.chat,
-      "g/ works from compose, and an existing chat opens in the conversation pane")
-    pick = nil
+      "an existing chat opens in the conversation pane")
+    wa.find()
+    type_search("zzz")
+    check(list_rows()[1]:find("no chats or contacts match", 1, true) ~= nil, "a search with no match says so")
+    list.close_search(true)
+    check(not list.searching() and vim.api.nvim_get_current_win() == S.wins.list and #list_rows() == 2, "<Esc> brings the full list back")
     vim.cmd("WhatsApp cara")
     check(wait_for(function() return S.current == "333@s.whatsapp.net" end, 2000), ":WhatsApp <name> opens a single match straight away, contacts included")
     vim.cmd("stopinsert")
     S.drafts["333@s.whatsapp.net"] = nil
-    client.request, vim.ui.select = real_request, real_select
+    vim.cmd("WhatsApp i")
+    check(wait_for(function() return list.searching() end, 2000) and #list_rows() == 2, ":WhatsApp <name> with several matches opens the search prefilled")
+    list.close_search(true)
+    client.request = real_request
     -- Later checks hold on to this chat's message list; reopening fetches
     -- a new one, so put theirs back.
     local kept = S.messages["111@s.whatsapp.net"]

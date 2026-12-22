@@ -55,6 +55,7 @@ local function define_highlights()
   hl("WhatsAppBubbleMe", { link = "DiffAdd" })
   -- The phone marks drafts in green.
   hl("WhatsAppDraft", { link = "String" })
+  hl("WhatsAppSearch", { link = "CursorLine" })
 end
 
 local function notify(msg, level)
@@ -1090,27 +1091,12 @@ function M.find_items(contacts, chats, query)
   return vim.list_extend(items, fresh)
 end
 
--- One row of the picker. Fuzzy pickers drop section headings, so each row
--- says what it is.
-function M.find_label(item)
-  local parts = { item.name }
-  local number = item.phone and ("+" .. item.phone)
-  if number and number ~= item.name then
-    parts[#parts + 1] = number
-  end
-  for _, tag in ipairs({ "group", "draft", "archived", "new" }) do
-    if item[tag] then
-      parts[#parts + 1] = tag
-    end
-  end
-  return table.concat(parts, "  ")
-end
-
-local function open_found(item)
+-- Open what the search found. A contact with no chat has nothing to read
+-- yet, so writing starts straight away; it only joins the list once there
+-- is a draft or a message, so backing out leaves nothing behind. An
+-- existing chat opens for reading, as <CR> does.
+function M.open_found(item)
   if item.new then
-    -- Nothing to read in a chat that does not exist yet, so start writing.
-    -- It only joins the list once there is a draft or a message, so backing
-    -- out leaves nothing behind.
     compose.draft(item.jid).name = item.name
     M.open_chat(item.jid)
     M.focus_compose()
@@ -1122,40 +1108,29 @@ local function open_found(item)
   end
 end
 
--- g/ and :WhatsApp <name>: find a chat or a contact and open it. One match
--- opens straight away; several go to vim.ui.select, which Telescope,
--- fzf-lua or snacks can take over for fuzzy matching.
+-- g/ (no query) or :WhatsApp <name>: search chats and contacts in the chat
+-- list, as the phone's search bar does. A name that matches one chat or
+-- contact opens it straight away; otherwise the search opens prefilled.
 function M.find(query)
   if not client.running() then
     notify("not running, run :WhatsApp", vim.log.levels.WARN)
     return
+  end
+  if not query or query == "" then
+    return list.search("")
   end
   -- Fresh chats as well as contacts: right after :WhatsApp the list may
   -- not have arrived yet.
   client.request("chats.list", nil, function(cerr, chats)
     if not cerr and chats then
       S.set_chats(chats)
-      list.render()
     end
     client.request("contacts.search", { query = "" }, function(err, contacts)
-      if err then
-        notify(err, vim.log.levels.ERROR)
-        return
+      local items = M.find_items(not err and contacts or {}, list.ordered_chats(), query)
+      if #items == 1 then
+        return M.open_found(items[1])
       end
-      local items = M.find_items(contacts, list.ordered_chats(), query)
-      if #items == 0 then
-        notify(query and query ~= "" and ("no chat or contact matching " .. query) or "no chats or contacts yet",
-          vim.log.levels.WARN)
-        return
-      end
-      if #items == 1 and query and query ~= "" then
-        return open_found(items[1])
-      end
-      vim.ui.select(items, { prompt = "Chats and contacts", format_item = M.find_label }, function(item)
-        if item then
-          open_found(item)
-        end
-      end)
+      list.search(query, not err and contacts or nil)
     end)
   end)
 end
