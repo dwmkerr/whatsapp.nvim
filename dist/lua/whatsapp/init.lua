@@ -19,6 +19,7 @@ local defaults = {
   list_width = 32,
   unread_count = true, -- show how many messages are unread, in place of the dot
   compose_height = 3,
+  persist_drafts = true, -- keep unsent drafts across restarts, in <store>/drafts.json
   page_size = 100,
   notify = true,
   mark_read_on_view = true,
@@ -52,6 +53,9 @@ local function define_highlights()
   hl("WhatsAppQuote", { link = "Comment" })
   hl("WhatsAppBubble", { link = "Normal" })
   hl("WhatsAppBubbleMe", { link = "DiffAdd" })
+  -- The phone marks drafts in green.
+  hl("WhatsAppDraft", { link = "String" })
+  hl("WhatsAppSearch", { link = "CursorLine" })
 end
 
 local function notify(msg, level)
@@ -138,7 +142,7 @@ local function forget_session()
       vim.api.nvim_buf_delete(draft.buf, { force = true })
     end
   end
-  S.drafts = {}
+  compose.forget()
   S.wins.compose = nil
   require("whatsapp.ui.images").reset()
   chat.render()
@@ -967,6 +971,7 @@ function M.open()
       return
     end
   end
+  compose.load()
   if S.layout_valid() then
     vim.api.nvim_set_current_tabpage(S.tab)
   else
@@ -1039,6 +1044,97 @@ function M.logout()
   end)
 end
 
+-- What g/ offers, as the phone's search bar does: every chat first, in
+-- list order (drafts, then the newest), archived ones too, then contacts
+-- with no chat yet, by name. query, when given, keeps only names and
+-- numbers containing it. Contacts the phone only knows by a linked-device
+-- id (lid) are left out: a message to a lid starts a chat the phone files
+-- apart.
+function M.find_items(contacts, chats, query)
+  local needle = query and query ~= "" and query:lower() or nil
+  local function wanted(name, jid)
+    return not needle or name:lower():find(needle, 1, true) ~= nil or jid:find(needle, 1, true) ~= nil
+  end
+  local items, seen = {}, {}
+  for _, c in ipairs(chats or {}) do
+    seen[c.jid] = true
+    local name = S.chat_name(c.jid)
+    if wanted(name, c.jid) then
+      items[#items + 1] = {
+        jid = c.jid,
+        name = name,
+        phone = not c.is_group and c.jid:match("^(%d+)@s%.whatsapp%.net$") or nil,
+        group = c.is_group,
+        archived = c.archived,
+        draft = c.draft,
+      }
+    end
+  end
+  local fresh = {}
+  for _, c in ipairs(contacts or {}) do
+    if type(c.jid) == "string" and c.jid:match("@s%.whatsapp%.net$") and not seen[c.jid] then
+      seen[c.jid] = true
+      local name = display.name(c.name or "")
+      name = name ~= "" and name or ("+" .. (c.phone or ""))
+      if wanted(name, c.jid) then
+        fresh[#fresh + 1] = { jid = c.jid, name = name, phone = c.phone, new = true }
+      end
+    end
+  end
+  table.sort(fresh, function(a, b)
+    local na, nb = a.name:lower(), b.name:lower()
+    if na ~= nb then
+      return na < nb
+    end
+    return a.jid < b.jid
+  end)
+  return vim.list_extend(items, fresh)
+end
+
+-- Open what the search found. A contact with no chat has nothing to read
+-- yet, so writing starts straight away; it only joins the list once there
+-- is a draft or a message, so backing out leaves nothing behind. An
+-- existing chat opens for reading, as <CR> does.
+function M.open_found(item)
+  if item.new then
+    compose.draft(item.jid).name = item.name
+    M.open_chat(item.jid)
+    M.focus_compose()
+    return
+  end
+  M.open_chat(item.jid)
+  if S.win_valid("chat") then
+    vim.api.nvim_set_current_win(S.wins.chat)
+  end
+end
+
+-- g/ (no query) or :WhatsApp <name>: search chats and contacts in the chat
+-- list, as the phone's search bar does. A name that matches one chat or
+-- contact opens it straight away; otherwise the search opens prefilled.
+function M.find(query)
+  if not client.running() then
+    notify("not running, run :WhatsApp", vim.log.levels.WARN)
+    return
+  end
+  if not query or query == "" then
+    return list.search("")
+  end
+  -- Fresh chats as well as contacts: right after :WhatsApp the list may
+  -- not have arrived yet.
+  client.request("chats.list", nil, function(cerr, chats)
+    if not cerr and chats then
+      S.set_chats(chats)
+    end
+    client.request("contacts.search", { query = "" }, function(err, contacts)
+      local items = M.find_items(not err and contacts or {}, list.ordered_chats(), query)
+      if #items == 1 then
+        return M.open_found(items[1])
+      end
+      list.search(query, not err and contacts or nil)
+    end)
+  end)
+end
+
 function M.status()
   if not client.running() then
     notify("bridge not running")
@@ -1055,27 +1151,7 @@ end
 
 function M.open_by_name(name)
   M.open()
-  local needle = name:lower()
-  local function try()
-    for _, c in ipairs(S.chats) do
-      if c.name:lower():find(needle, 1, true) then
-        M.open_chat(c.jid)
-        return true
-      end
-    end
-    return false
-  end
-  if not try() then
-    client.request("chats.list", nil, function(_, chats)
-      if chats then
-        S.set_chats(chats)
-        list.render()
-        if not try() then
-          notify("no chat matching " .. name, vim.log.levels.WARN)
-        end
-      end
-    end)
-  end
+  M.find(name)
 end
 
 function M.setup(opts)
@@ -1083,7 +1159,12 @@ function M.setup(opts)
   S.opts.bin = S.opts.bin or (plugin_root() .. "/bin/wa-bridge")
   define_highlights()
   vim.api.nvim_create_autocmd("ColorScheme", { callback = define_highlights })
-  vim.api.nvim_create_autocmd("VimLeavePre", { callback = client.stop })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    callback = function()
+      compose.save()
+      client.stop()
+    end,
+  })
 end
 
 return M

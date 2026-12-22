@@ -93,6 +93,7 @@ function M.ensure_buf()
   for _, k in ipairs({ "i", "a", "o", "A", "I" }) do
     map(k, wa.focus_compose, "Compose message")
   end
+  map("g/", function() wa.find() end, "Find a chat or contact")
   map("R", function() wa.reply_to(M.message_under_cursor()) end, "Reply to message")
   map("r", function() wa.react_to(M.message_under_cursor()) end, "React to message")
   map("<CR>", function()
@@ -341,6 +342,7 @@ local function splash(width, height)
     end
     key("<CR>", "open chat")
     key("i", "open and compose")
+    key("g/", "find a chat or contact")
     key("u", "next unread")
     key("gU gu ~", "mark unread / read / toggle")
     key("<Tab>", "next pane")

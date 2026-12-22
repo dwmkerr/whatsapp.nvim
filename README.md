@@ -48,6 +48,16 @@ Read state, typing and presence follow the phone. `g?` shows every key, or see t
 
 <br clear="left">
 
+### Find
+
+<img src="./docs/find.svg" align="left" width="66%" alt="Searching for a contact with g/, writing to them, and the draft at the top of the list">
+
+`g/` searches your chats and contacts from any pane, filtering the list as you type. Contacts you have no chat with yet show as `new`; `<CR>` opens one and you can start writing.
+
+A chat with an unsent message says `draft` and stays at the top of the list, even after a restart.
+
+<br clear="left">
+
 ### Attachments
 
 <img src="./docs/media.svg" align="left" width="66%" alt="A group chat with a voice note and the keys for attachments">
@@ -82,7 +92,6 @@ Videos show the thumbnail the phone embeds, with the duration under it, in the s
 
 - New messages in other chats show through `vim.notify`. `notify = false` turns this off.
 - While a chat is open and the terminal has focus, contacts see you as online and you see them typing, as on the phone.
-- Each chat keeps its unsent draft and reply target until Neovim exits.
 
 ## Configuration
 

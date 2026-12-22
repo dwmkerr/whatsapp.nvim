@@ -647,7 +647,7 @@ func (w *WA) useFixture(ctx context.Context, fx *fixture) error {
 			return fmt.Errorf("contact %q: %w", c.JID, err)
 		}
 		w.names.Store(j.String(), c.Name)
-		if err := w.cli.Store.Contacts.PutContactName(ctx, j, c.Name, strings.Fields(c.Name)[0]); err != nil {
+		if err := w.cli.Store.Contacts.PutContactName(ctx, j, strings.Fields(c.Name)[0], c.Name); err != nil {
 			return err
 		}
 	}

@@ -7,6 +7,8 @@ local line_jids = {}
 -- The row of the Archived entry, and the first chat row below the header
 -- lines. Both move as the Archived entry comes and goes.
 local archived_row, first_row = nil, 2
+-- The search g/ opens over the list: { query, contacts, sel, buf, win }.
+local search = nil
 
 -- Filters in the order f cycles them, matching the chips on the phone.
 -- Archived is not one of them: the phone keeps archived chats behind a row
@@ -43,15 +45,47 @@ local function keep_chat(c)
   return true
 end
 
--- Chats the current filter lets through, in list order.
-function M.visible_chats()
-  local out = {}
-  for _, c in ipairs(S.chats) do
-    if keep_chat(c) then
-      out[#out + 1] = c
+-- Chats keep(c) lets through, in list order. Chats with an unsent draft
+-- come first, the latest edited on top, as on the phone. A chat started
+-- from g/ has no row from the bridge until its first message, so its draft
+-- stands in for one.
+function M.ordered_chats(keep)
+  keep = keep or function() return true end
+  local compose = require("whatsapp.ui.compose")
+  local drafted, rest = {}, {}
+  local function add(c)
+    if compose.draft_text(c.jid) ~= "" then
+      drafted[#drafted + 1] = vim.tbl_extend("force", c, { draft = true })
+    else
+      rest[#rest + 1] = c
     end
   end
-  return out
+  for _, c in ipairs(S.chats) do
+    if keep(c) then
+      add(c)
+    end
+  end
+  for jid in pairs(S.drafts) do
+    if not S.chat_by_jid[jid] and compose.draft_text(jid) ~= "" then
+      local c = { jid = jid, name = S.chat_name(jid), last_ts = 0, unread = 0, is_group = jid:match("@g%.us$") ~= nil }
+      if keep(c) then
+        add(c)
+      end
+    end
+  end
+  table.sort(drafted, function(a, b)
+    local ta, tb = S.drafts[a.jid].ts or 0, S.drafts[b.jid].ts or 0
+    if ta ~= tb then
+      return ta > tb
+    end
+    return a.jid < b.jid
+  end)
+  return vim.list_extend(drafted, rest)
+end
+
+-- Chats the current filter lets through, in list order.
+function M.visible_chats()
+  return M.ordered_chats(keep_chat)
 end
 
 local function set_filter(id)
@@ -133,6 +167,7 @@ function M.ensure_buf()
     wa.open_chat(M.jid_under_cursor())
     wa.focus_compose()
   end, "Open chat and compose")
+  map("g/", function() wa.find() end, "Find a chat or contact")
   map("u", M.next_unread, "Next unread chat")
   map("~", function() wa.toggle_unread(M.jid_under_cursor()) end, "Toggle unread")
   map("gU", function() wa.set_unread(M.jid_under_cursor(), true) end, "Mark unread")
@@ -197,8 +232,8 @@ function M.render()
   S.stale.list = nil
   local buf = M.ensure_buf()
   local width = S.text_width("list", S.opts.list_width)
-  local chats = M.visible_chats()
-  local lines, jids, unread, counts, gutter = format.chat_list(chats, width, S.opts.unread_count)
+  local chats = search and M.search_rows() or M.visible_chats()
+  local lines, jids, unread, counts, gutter, drafts = format.chat_list(chats, width, S.opts.unread_count)
 
   -- Row 1 is the filter line, or the way back out of the archived view.
   -- The key leads in Special like every other hint; the active chip is bold
@@ -221,6 +256,12 @@ function M.render()
     end
     empty = filters[filter_index()].empty
   end
+  if search then
+    -- The prompt floats over this row; the line is what shows if it closes
+    -- before the next render.
+    header, spans = "/ " .. search.query, { { 0, 1, "Special" } }
+    empty = "no chats or contacts match"
+  end
   table.insert(lines, 1, header)
   table.insert(jids, 1, false)
   table.insert(unread, 1, false)
@@ -235,7 +276,7 @@ function M.render()
       archived = archived + 1
     end
   end
-  if S.filter == "all" and archived > 0 then
+  if S.filter == "all" and archived > 0 and not search then
     local count = tostring(archived)
     local indent = string.rep(" ", gutter + 1)
     table.insert(lines, 2, indent .. string.format("%-" .. math.max(4, width - #indent - 1 - #count) .. "s", "Archived") .. " " .. count)
@@ -270,6 +311,9 @@ function M.render()
   if #chats == 0 then
     vim.api.nvim_buf_set_extmark(buf, ns, first_row - 1, 0, { line_hl_group = "Comment" })
   end
+  for i, span in pairs(drafts) do
+    vim.api.nvim_buf_set_extmark(buf, ns, first_row + i - 2, span[1], { end_col = span[2], hl_group = span[3], priority = 4200 })
+  end
   for i, jid in ipairs(jids) do
     if unread[i] then
       vim.api.nvim_buf_set_extmark(buf, ns, i - 1, 0, { line_hl_group = "WhatsAppUnread" })
@@ -285,7 +329,12 @@ function M.render()
     end
   end
 
-  if keep and S.win_valid("list") then
+  if search and S.win_valid("list") then
+    -- The highlighted result is the list's cursor line, so it shows while
+    -- typing in the prompt.
+    search.sel = math.max(1, math.min(search.sel, #chats))
+    vim.api.nvim_win_set_cursor(S.wins.list, { math.min(first_row + search.sel - 1, #lines), 0 })
+  elseif keep and S.win_valid("list") then
     for i, jid in ipairs(jids) do
       if jid == keep then
         vim.api.nvim_win_set_cursor(S.wins.list, { i, 0 })
@@ -297,6 +346,177 @@ function M.render()
     -- cursor and make <CR> cycle the filter instead of opening a chat.
     vim.api.nvim_win_set_cursor(S.wins.list, { first_row, 0 })
   end
+end
+
+-- Search ------------------------------------------------------------------
+
+-- Rows for the current search: matching chats in list order, then contacts
+-- with no chat, marked new.
+function M.search_rows()
+  local items = require("whatsapp").find_items(search.contacts, M.ordered_chats(), search.query)
+  local rows = {}
+  for _, it in ipairs(items) do
+    local c = S.chat_by_jid[it.jid]
+    rows[#rows + 1] = {
+      jid = it.jid,
+      name = it.name,
+      last_ts = c and c.last_ts or 0,
+      unread = c and c.unread or 0,
+      draft = it.draft,
+      new = it.new,
+      item = it,
+    }
+  end
+  search.rows = rows
+  return rows
+end
+
+function M.searching()
+  return search ~= nil
+end
+
+local function prompt_text()
+  if not (search and search.buf and vim.api.nvim_buf_is_valid(search.buf)) then
+    return ""
+  end
+  local line = vim.api.nvim_buf_get_lines(search.buf, 0, 1, false)[1] or ""
+  return line:sub(#vim.fn.prompt_getprompt(search.buf) + 1)
+end
+
+-- Close the search and give back the full list. focus_list puts the cursor
+-- back in the list, for <Esc>; opening a result moves focus itself.
+function M.close_search(focus_list)
+  if not search then
+    return
+  end
+  local s = search
+  search = nil
+  if s.win and vim.api.nvim_win_is_valid(s.win) then
+    vim.api.nvim_win_close(s.win, true)
+  end
+  if s.buf and vim.api.nvim_buf_is_valid(s.buf) then
+    vim.api.nvim_buf_delete(s.buf, { force = true })
+  end
+  vim.cmd("stopinsert")
+  M.render()
+  if focus_list and S.win_valid("list") then
+    vim.api.nvim_set_current_win(S.wins.list)
+  end
+end
+
+-- Move the highlighted result by step, wrapping like a picker.
+function M.search_move(step)
+  if not search or not search.rows or #search.rows == 0 then
+    return
+  end
+  search.sel = (search.sel - 1 + step) % #search.rows + 1
+  if S.win_valid("list") then
+    vim.api.nvim_win_set_cursor(S.wins.list, { first_row + search.sel - 1, 0 })
+  end
+end
+
+-- Open the highlighted result.
+function M.search_accept()
+  local row = search and search.rows and search.rows[search.sel]
+  M.close_search(row == nil)
+  if row then
+    -- After the prompt has gone and insert mode with it, so the result
+    -- opens in normal mode.
+    vim.schedule(function() require("whatsapp").open_found(row.item) end)
+  end
+end
+
+-- g/: a prompt over the top row of the list, filtering it as you type, as
+-- neo-tree's / does and as the phone's search bar does. contacts, when
+-- the caller already has them, saves a round trip.
+function M.search(query, contacts)
+  if not S.win_valid("list") then
+    return
+  end
+  if search then
+    M.close_search()
+  end
+  search = { query = query or "", contacts = contacts or {}, sel = 1 }
+  local s = search
+  if not contacts then
+    require("whatsapp.client").request("contacts.search", { query = "" }, function(err, found)
+      if search == s and not err and found then
+        s.contacts = found
+        M.render()
+      end
+    end)
+  end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].buftype = "prompt"
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].filetype = "whatsapp-search"
+  vim.fn.prompt_setprompt(buf, "Search: ")
+  vim.fn.prompt_setcallback(buf, function() M.search_accept() end)
+  s.buf = buf
+  local list_win = S.wins.list
+  s.win = vim.api.nvim_open_win(buf, true, {
+    relative = "win",
+    win = list_win,
+    row = 0,
+    col = 0,
+    width = vim.api.nvim_win_get_width(list_win),
+    height = 1,
+    style = "minimal",
+    zindex = 60,
+  })
+  -- User configs turn numbers on as insert mode starts; a prompt has none,
+  -- as the panes have none.
+  local function plain()
+    if vim.api.nvim_win_is_valid(s.win) then
+      for k, v in pairs({ number = false, relativenumber = false, signcolumn = "no", foldcolumn = "0", cursorline = false }) do
+        vim.wo[s.win][k] = v
+      end
+      vim.wo[s.win].winhighlight = "Normal:WhatsAppSearch"
+    end
+  end
+  plain()
+  vim.api.nvim_create_autocmd({ "InsertEnter", "WinEnter", "BufWinEnter" }, {
+    buffer = buf,
+    callback = function() vim.schedule(plain) end,
+  })
+  if s.query ~= "" then
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Search: " .. s.query })
+  end
+  local function map(lhs, fn)
+    vim.keymap.set({ "i", "n" }, lhs, fn, { buffer = buf, nowait = true, silent = true })
+  end
+  map("<Esc>", function() M.close_search(true) end)
+  map("<C-c>", function() M.close_search(true) end)
+  for _, k in ipairs({ "<C-n>", "<Down>", "<Tab>" }) do
+    map(k, function() M.search_move(1) end)
+  end
+  for _, k in ipairs({ "<C-p>", "<Up>", "<S-Tab>" }) do
+    map(k, function() M.search_move(-1) end)
+  end
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+    buffer = buf,
+    callback = function()
+      if search ~= s then
+        return
+      end
+      s.query = prompt_text()
+      s.sel = 1
+      M.render()
+    end,
+  })
+  -- Clicking or jumping away ends the search, as leaving neo-tree's does.
+  vim.api.nvim_create_autocmd("WinLeave", {
+    buffer = buf,
+    callback = function()
+      vim.schedule(function()
+        if search == s then
+          M.close_search()
+        end
+      end)
+    end,
+  })
+  M.render()
+  vim.cmd("startinsert!")
 end
 
 function M.next_unread()
