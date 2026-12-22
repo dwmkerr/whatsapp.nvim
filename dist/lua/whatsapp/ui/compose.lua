@@ -194,6 +194,8 @@ function M.ensure_buf(jid)
   vim.keymap.set("n", "gx", function() wa.open_media(chat.media_target()) end, { buffer = buf, silent = true, desc = "Open media" })
   vim.keymap.set("n", "]m", function() wa.next_media(1) end, { buffer = buf, silent = true, desc = "Next media" })
   vim.keymap.set("n", "[m", function() wa.next_media(-1) end, { buffer = buf, silent = true, desc = "Previous media" })
+  -- g/ has no meaning of its own in Vim, so it finds a chat from here too.
+  vim.keymap.set("n", "g/", function() wa.find() end, { buffer = buf, silent = true, desc = "Find a chat or contact" })
   return buf
 end
 

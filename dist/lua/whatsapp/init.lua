@@ -1043,70 +1043,119 @@ function M.logout()
   end)
 end
 
--- People to start a chat with: every contact, then every group already
--- known, by name. Contacts the phone only knows by a linked-device id (lid)
--- are left out: a message to a lid starts a chat the phone files apart.
-function M.new_message_items(contacts, chats)
+-- What g/ offers, as the phone's search bar does: every chat first, in
+-- list order (drafts, then the newest), archived ones too, then contacts
+-- with no chat yet, by name. query, when given, keeps only names and
+-- numbers containing it. Contacts the phone only knows by a linked-device
+-- id (lid) are left out: a message to a lid starts a chat the phone files
+-- apart.
+function M.find_items(contacts, chats, query)
+  local needle = query and query ~= "" and query:lower() or nil
+  local function wanted(name, jid)
+    return not needle or name:lower():find(needle, 1, true) ~= nil or jid:find(needle, 1, true) ~= nil
+  end
   local items, seen = {}, {}
+  for _, c in ipairs(chats or {}) do
+    seen[c.jid] = true
+    local name = S.chat_name(c.jid)
+    if wanted(name, c.jid) then
+      items[#items + 1] = {
+        jid = c.jid,
+        name = name,
+        phone = not c.is_group and c.jid:match("^(%d+)@s%.whatsapp%.net$") or nil,
+        group = c.is_group,
+        archived = c.archived,
+        draft = c.draft,
+      }
+    end
+  end
+  local fresh = {}
   for _, c in ipairs(contacts or {}) do
     if type(c.jid) == "string" and c.jid:match("@s%.whatsapp%.net$") and not seen[c.jid] then
       seen[c.jid] = true
       local name = display.name(c.name or "")
-      items[#items + 1] = { jid = c.jid, name = name ~= "" and name or ("+" .. (c.phone or "")), phone = c.phone }
+      name = name ~= "" and name or ("+" .. (c.phone or ""))
+      if wanted(name, c.jid) then
+        fresh[#fresh + 1] = { jid = c.jid, name = name, phone = c.phone, new = true }
+      end
     end
   end
-  for _, c in ipairs(chats or {}) do
-    if c.is_group and not seen[c.jid] then
-      seen[c.jid] = true
-      items[#items + 1] = { jid = c.jid, name = display.name(c.name ~= "" and c.name or c.jid), group = true }
-    end
-  end
-  table.sort(items, function(a, b)
+  table.sort(fresh, function(a, b)
     local na, nb = a.name:lower(), b.name:lower()
     if na ~= nb then
       return na < nb
     end
     return a.jid < b.jid
   end)
-  return items
+  return vim.list_extend(items, fresh)
 end
 
--- o in the chat list: pick someone, then write to them, as the phone's new
--- chat button does. The chat only joins the list once there is a draft or
--- a message, so backing out leaves nothing behind.
-function M.new_message()
+-- One row of the picker. Fuzzy pickers drop section headings, so each row
+-- says what it is.
+function M.find_label(item)
+  local parts = { item.name }
+  local number = item.phone and ("+" .. item.phone)
+  if number and number ~= item.name then
+    parts[#parts + 1] = number
+  end
+  for _, tag in ipairs({ "group", "draft", "archived", "new" }) do
+    if item[tag] then
+      parts[#parts + 1] = tag
+    end
+  end
+  return table.concat(parts, "  ")
+end
+
+local function open_found(item)
+  if item.new then
+    -- Nothing to read in a chat that does not exist yet, so start writing.
+    -- It only joins the list once there is a draft or a message, so backing
+    -- out leaves nothing behind.
+    compose.draft(item.jid).name = item.name
+    M.open_chat(item.jid)
+    M.focus_compose()
+    return
+  end
+  M.open_chat(item.jid)
+  if S.win_valid("chat") then
+    vim.api.nvim_set_current_win(S.wins.chat)
+  end
+end
+
+-- g/ and :WhatsApp <name>: find a chat or a contact and open it. One match
+-- opens straight away; several go to vim.ui.select, which Telescope,
+-- fzf-lua or snacks can take over for fuzzy matching.
+function M.find(query)
   if not client.running() then
     notify("not running, run :WhatsApp", vim.log.levels.WARN)
     return
   end
-  client.request("contacts.search", { query = "" }, function(err, contacts)
-    if err then
-      notify(err, vim.log.levels.ERROR)
-      return
+  -- Fresh chats as well as contacts: right after :WhatsApp the list may
+  -- not have arrived yet.
+  client.request("chats.list", nil, function(cerr, chats)
+    if not cerr and chats then
+      S.set_chats(chats)
+      list.render()
     end
-    local items = M.new_message_items(contacts, S.chats)
-    if #items == 0 then
-      notify("no contacts yet", vim.log.levels.WARN)
-      return
-    end
-    vim.ui.select(items, {
-      prompt = "New message",
-      format_item = function(item)
-        if item.group then
-          return item.name .. "  (group)"
-        end
-        local number = "+" .. (item.phone or "")
-        return item.name == number and number or (item.name .. "  " .. number)
-      end,
-    }, function(item)
-      if not item then
+    client.request("contacts.search", { query = "" }, function(err, contacts)
+      if err then
+        notify(err, vim.log.levels.ERROR)
         return
       end
-      if not S.chat_by_jid[item.jid] then
-        compose.draft(item.jid).name = item.name
+      local items = M.find_items(contacts, list.ordered_chats(), query)
+      if #items == 0 then
+        notify(query and query ~= "" and ("no chat or contact matching " .. query) or "no chats or contacts yet",
+          vim.log.levels.WARN)
+        return
       end
-      M.open_chat(item.jid)
-      M.focus_compose()
+      if #items == 1 and query and query ~= "" then
+        return open_found(items[1])
+      end
+      vim.ui.select(items, { prompt = "Chats and contacts", format_item = M.find_label }, function(item)
+        if item then
+          open_found(item)
+        end
+      end)
     end)
   end)
 end
@@ -1127,27 +1176,7 @@ end
 
 function M.open_by_name(name)
   M.open()
-  local needle = name:lower()
-  local function try()
-    for _, c in ipairs(S.chats) do
-      if c.name:lower():find(needle, 1, true) then
-        M.open_chat(c.jid)
-        return true
-      end
-    end
-    return false
-  end
-  if not try() then
-    client.request("chats.list", nil, function(_, chats)
-      if chats then
-        S.set_chats(chats)
-        list.render()
-        if not try() then
-          notify("no chat matching " .. name, vim.log.levels.WARN)
-        end
-      end
-    end)
-  end
+  M.find(name)
 end
 
 function M.setup(opts)

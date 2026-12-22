@@ -42,7 +42,7 @@ Or add it to your plugin manager yourself, see [Installation](#installation). Th
 
 <img src="./docs/chat.svg" align="left" width="66%" alt="A chat with replies, an edit and your own message">
 
-Unread chats show their count on the left. `<CR>` opens a chat, `i` opens it and starts composing, and `:w` sends. `o` starts a new message to any contact or group.
+Unread chats show their count on the left. `<CR>` opens a chat, `i` opens it and starts composing, and `:w` sends. `g/` finds any chat or contact, including people you have no chat with yet, from any pane.
 
 Read state, typing and presence follow the phone. `g?` shows every key, or see the [keyboard shortcuts](./dist/README.md#use).
 

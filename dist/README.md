@@ -61,8 +61,8 @@ While a chat is open and the terminal has focus the device is marked online, so 
 |---|---|
 | `:WhatsApp` | Open (or jump to) the WhatsApp tab |
 | `:WhatsApp toggle` | Open or close |
-| `:WhatsApp Alice` | Open and jump to the chat matching "Alice" |
-| `:WhatsApp new` | Start a new message: pick a contact or group |
+| `:WhatsApp Alice` | Open the chat or contact matching "Alice"; several matches open the picker |
+| `:WhatsApp find` | Pick from every chat and contact |
 | `:WhatsApp login` | Show the pairing QR code in the chat pane (`pair` also works) |
 | `:WhatsApp logout` | Unlink this device from your phone and forget the local session |
 | `:WhatsApp status` | Bridge status |
@@ -75,7 +75,7 @@ Chat list (left):
 |---|---|
 | `<CR>` `l` | Open chat |
 | `i` | Open chat and start composing |
-| `o` | New message: pick a contact or group, then compose |
+| `g/` | Find a chat or contact, from any pane. Chats come first, then contacts with no chat yet; picking one of those starts a new chat |
 | `u` | Jump to next unread chat |
 | `f` | Cycle the filter: all / unread / groups |
 | `<CR>` on Archived | Open archived chats; `q` or `<BS>` goes back |
