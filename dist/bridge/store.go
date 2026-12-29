@@ -49,7 +49,9 @@ type Message struct {
 	Gif    bool   `json:"gif,omitempty"`
 	Cached bool   `json:"cached,omitempty"`
 	Edited bool   `json:"edited,omitempty"`
-	raw    []byte
+	// Reactions groups the emoji people put on the message, most used first.
+	Reactions []Reaction `json:"reactions,omitempty"`
+	raw       []byte
 }
 
 type Store struct {
@@ -86,6 +88,17 @@ CREATE TABLE IF NOT EXISTS messages (
 	PRIMARY KEY (id, chat_jid)
 );
 CREATE INDEX IF NOT EXISTS messages_chat_ts ON messages(chat_jid, ts);
+-- One reaction per person per message, as on the phone. A removed reaction
+-- keeps its row with an empty emoji, so a late copy of an older reaction
+-- cannot bring it back.
+CREATE TABLE IF NOT EXISTS reactions (
+	chat_jid TEXT NOT NULL,
+	msg_id TEXT NOT NULL,
+	sender TEXT NOT NULL,
+	emoji TEXT NOT NULL DEFAULT '',
+	ts_ms INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (chat_jid, msg_id, sender)
+);
 `
 
 func OpenStore(path string) (*Store, error) {
@@ -456,6 +469,69 @@ func (s *Store) GetMessage(jid, id string) (Message, error) {
 	m.FromMe = fromMe == 1
 	m.Edited = edited == 1
 	return m, err
+}
+
+// Reaction is one emoji on a message and who chose it, in the order they
+// reacted. Mine says whether we are among them.
+type Reaction struct {
+	Emoji string   `json:"emoji"`
+	Count int      `json:"count"`
+	Mine  bool     `json:"mine,omitempty"`
+	Who   []string `json:"who"`
+	first int64
+}
+
+// SetReaction records sender's reaction to a message, replacing their
+// previous one; an empty emoji takes it back. A reaction older than the one
+// stored is ignored, since copies arrive out of order between history and
+// live traffic. Reports whether anything changed.
+func (s *Store) SetReaction(chat, msgID, sender, emoji string, tsMS int64) (bool, error) {
+	res, err := s.db.Exec(`
+		INSERT INTO reactions (chat_jid, msg_id, sender, emoji, ts_ms) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (chat_jid, msg_id, sender) DO UPDATE SET emoji = excluded.emoji, ts_ms = excluded.ts_ms
+		WHERE excluded.ts_ms >= reactions.ts_ms AND excluded.emoji != reactions.emoji`,
+		chat, msgID, sender, emoji, tsMS)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ReactionRow is one person's current reaction.
+type ReactionRow struct {
+	MsgID, Sender, Emoji string
+	TS                   int64
+}
+
+// Reactions returns the current reactions to the given messages, oldest
+// first.
+func (s *Store) Reactions(chat string, ids []string) ([]ReactionRow, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	args := []interface{}{chat}
+	marks := make([]string, len(ids))
+	for i, id := range ids {
+		marks[i] = "?"
+		args = append(args, id)
+	}
+	rows, err := s.db.Query(`SELECT msg_id, sender, emoji, ts_ms FROM reactions
+		WHERE chat_jid = ? AND emoji != '' AND msg_id IN (`+strings.Join(marks, ",")+`)
+		ORDER BY ts_ms, sender`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ReactionRow
+	for rows.Next() {
+		var r ReactionRow
+		if err := rows.Scan(&r.MsgID, &r.Sender, &r.Emoji, &r.TS); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // EditMessage replaces a message's text after its sender edited it, and

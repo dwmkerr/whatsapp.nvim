@@ -99,7 +99,7 @@ Conversation (right):
 |---|---|
 | `i` `a` `o` | Jump to compose buffer in insert mode |
 | `R` | Reply to the message under the cursor |
-| `r` | React to the message under the cursor |
+| `r` | React to the message under the cursor; shows who reacted, and an empty answer takes your reaction back |
 | `Y` | Copy the message under the cursor as it was written |
 | `<CR>` | Media menu: download, open, copy path |
 | `gx` | Open the link under the cursor in the browser; otherwise download the media if needed, then confirm before opening it in its default application |
@@ -138,6 +138,8 @@ font-codepoint-map = U+0590-U+05FF,U+FB1D-U+FB4F=Liberation Mono
 kitty has `symbol_map` and WezTerm a font fallback list for the same thing.
 
 Each chat keeps its own draft and reply target. A chat with an unsent draft says `draft` in the list and moves to the top, the latest edited first, as on the phone. Drafts are saved to `drafts.json` in the store directory (readable only by you) and come back after a restart; set `persist_drafts = false` to keep them in memory only. Logging out deletes them. A send response only clears the original draft if it has not been edited while sending.
+Reactions show in the bottom edge of the bubble, as on the phone: up to three emoji, most used first, and how many people reacted, `╰─ 😍👍 4 ──── 14:22 ─╯`. In the lines layout they follow the text. They update live. `r` on a message lists who reacted with what; with a reaction of your own there, an empty answer takes it back.
+
 
 Media shows as a tag in the message: `[image photo.jpg]`, `[video clip.mp4 0:12]`, and voice notes as duration plus waveform, `[voice 0:42 ▁▃▇▂▅▁▇▃▂▁▅▂]`. `⇣` means not downloaded yet, `✓` means the file is in the cache. Links are underlined and open as terminal hyperlinks, whole even when wrapped; `gx` opens the link under the cursor and otherwise acts on media. `<CR>` and `gx` act on the media under the cursor, or on the newest media in the chat when the cursor is elsewhere; that target carries a key hint on a line under it, and `]m` `[m` move between attachments. The compose pane counts as the slot after the last attachment: `]m` past the end returns to compose, `[m` from compose lands on the newest attachment.
 
