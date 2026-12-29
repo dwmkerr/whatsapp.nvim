@@ -519,6 +519,7 @@ func (w *WA) handleMessage(evt *events.Message, live bool) {
 		_ = w.store.IncrementUnread(chat.String())
 	}
 	w.quote(ctx, &m)
+	w.mentions(ctx, &m)
 	if name == "" {
 		name = groupPlaceholder(chat.User)
 		if c, err := w.store.GetChat(chat.String()); err == nil {
@@ -700,6 +701,7 @@ func (w *WA) SendText(ctx context.Context, chatJID, text, replyTo string) (Messa
 	_ = w.store.UpsertChat(chatJID, "", chat.Server == types.GroupServer, m.TS)
 	_, _ = w.store.InsertMessage(m)
 	w.quote(ctx, &m)
+	w.mentions(ctx, &m)
 	return m, nil
 }
 
@@ -712,6 +714,7 @@ func (w *WA) quote(ctx context.Context, m *Message) {
 	}
 	if q, err := w.store.GetMessage(m.ChatJID, m.QuotedID); err == nil {
 		m.QuotedText, m.QuotedMedia, m.QuotedFilename = q.Text, q.MediaType, q.Filename
+		m.QuotedText = w.mentionNames(ctx, m.QuotedText, mentioned(q.raw))
 		m.QuotedSender = q.SenderName
 		if q.FromMe {
 			m.QuotedSender = "me"
@@ -728,6 +731,7 @@ func (w *WA) quote(ctx context.Context, m *Message) {
 	}
 	e := extract(ci.GetQuotedMessage())
 	m.QuotedText, m.QuotedMedia, m.QuotedFilename = e.Text, e.MediaType, e.Filename
+	m.QuotedText = w.mentionNames(ctx, m.QuotedText, contextInfo(ci.GetQuotedMessage()).GetMentionedJID())
 	if p, err := types.ParseJID(ci.GetParticipant()); err == nil && !p.IsEmpty() {
 		from := w.canonical(ctx, p, types.EmptyJID)
 		if w.cli.Store.ID != nil && from.User == w.cli.Store.ID.User {
@@ -736,6 +740,62 @@ func (w *WA) quote(ctx context.Context, m *Message) {
 			m.QuotedSender = w.senderName(ctx, from, "", false)
 		}
 	}
+}
+
+// mentions shows "@Name" where WhatsApp put "@<number>" for each person the
+// message mentions. Group mentions carry the LID, which means nothing to a
+// reader. Done when the message goes to the editor, not when it is stored, so
+// names that arrive later still apply.
+func (w *WA) mentions(ctx context.Context, m *Message) {
+	m.Text = w.mentionNames(ctx, m.Text, mentioned(m.raw))
+}
+
+// mentioned returns the JIDs a stored message mentions.
+func mentioned(raw []byte) []string {
+	var pm waE2E.Message
+	if raw == nil || proto.Unmarshal(raw, &pm) != nil {
+		return nil
+	}
+	return contextInfo(&pm).GetMentionedJID()
+}
+
+func (w *WA) mentionNames(ctx context.Context, text string, jids []string) string {
+	for _, s := range jids {
+		j, err := types.ParseJID(s)
+		if err != nil || j.User == "" {
+			continue
+		}
+		name := w.mentionName(ctx, j)
+		if name == "" {
+			continue
+		}
+		// \b so the user part of one JID never matches inside a longer one.
+		re := regexp.MustCompile("@" + regexp.QuoteMeta(j.User) + `\b`)
+		text = re.ReplaceAllLiteralString(text, "@"+name)
+	}
+	return text
+}
+
+// mentionName is the contact name, then the phone number when the LID maps
+// to one, or "" to leave the mention as it is.
+func (w *WA) mentionName(ctx context.Context, j types.JID) string {
+	j = j.ToNonAD()
+	if st := w.cli.Store; (st.ID != nil && j.User == st.ID.User) || (!st.LID.IsEmpty() && j.User == st.LID.User) {
+		return "me"
+	}
+	pn := w.canonical(ctx, j, types.EmptyJID)
+	for _, c := range []types.JID{pn, j} {
+		if n, ok := w.names.Load(c.String()); ok {
+			return n.(string)
+		}
+		if n := w.contactName(ctx, c); n != "" {
+			return n
+		}
+	}
+	if pn.Server == types.DefaultUserServer {
+		return "+" + pn.User
+	}
+	return ""
 }
 
 func (w *WA) React(ctx context.Context, chatJID, msgID, emoji string) error {
@@ -980,6 +1040,7 @@ func (w *WA) ListMessages(jid string, limit int, before int64) ([]Message, error
 		}
 		w.decorate(&msgs[i])
 		w.quote(context.Background(), &msgs[i])
+		w.mentions(context.Background(), &msgs[i])
 		kept = append(kept, msgs[i])
 	}
 	return kept, nil
