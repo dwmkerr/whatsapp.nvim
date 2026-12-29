@@ -119,7 +119,9 @@ function M.reaction_badge(m)
   local shown, total = {}, 0
   for i, r in ipairs(rs) do
     if i <= 3 then
-      shown[#shown + 1] = text.single_line(r.emoji)
+      -- A reaction is one emoji on the phone, but the text comes from the
+      -- sender; a long one would push the badge past the bubble's edge.
+      shown[#shown + 1] = text.fit(text.single_line(r.emoji), 4)
     end
     total = total + (r.count or 1)
   end

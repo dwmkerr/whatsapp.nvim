@@ -201,6 +201,19 @@ return function()
   check(format.reaction_badge(reacted) == "😍👍 4", "the badge shows each emoji once and the total: " .. tostring(format.reaction_badge(reacted)))
   check(format.reaction_badge({ reactions = { { emoji = "❤️", count = 1, who = { "Ada" } } } }) == "❤️", "one reaction shows no count")
   check(format.reaction_badge({ reactions = {} }) == nil and format.reaction_badge({}) == nil, "no reactions, no badge")
+  do
+    local long = { id = "R9", text = "hi", ts = 1760390000, from_me = false, sender_name = "Alice", sender = "x",
+      reactions = { { emoji = string.rep("spam ", 20), count = 1, who = { "Mallory" } } } }
+    check(vim.fn.strdisplaywidth(format.reaction_badge(long)) <= 4, "a reaction is shown at most two emoji wide, whatever was sent")
+    local rl = format.bubbles({ long }, false, 60)
+    local widths = {}
+    for _, l in ipairs(rl) do
+      if vim.startswith(l, "╭") or vim.startswith(l, "│") or vim.startswith(l, "╰") then
+        widths[vim.fn.strdisplaywidth(l)] = true
+      end
+    end
+    check(vim.tbl_count(widths) == 1, "a long reaction keeps the bubble's edges in line: " .. vim.inspect(rl))
+  end
   local rlines, _, rspans = format.bubbles({ reacted }, true, 40)
   local rfoot_row = vim.iter(ipairs(rlines)):find(function(_, l) return l:find("╰", 1, true) end)
   local rfoot = rlines[rfoot_row]

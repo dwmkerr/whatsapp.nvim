@@ -608,7 +608,7 @@ local function reaction_summary(m)
     for _, name in ipairs(r.who or {}) do
       who[#who + 1] = name == "me" and "You" or display.name(name)
     end
-    parts[#parts + 1] = display.single_line(r.emoji) .. " " .. table.concat(who, ", ")
+    parts[#parts + 1] = display.fit(display.single_line(r.emoji), 4) .. " " .. table.concat(who, ", ")
   end
   return table.concat(parts, " · ")
 end
