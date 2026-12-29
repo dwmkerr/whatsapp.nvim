@@ -62,7 +62,7 @@ While a chat is open and the terminal has focus the device is marked online, so 
 
 | Command | What |
 |---|---|
-| `:WhatsApp` | Open WhatsApp in the current window, or jump to it |
+| `:WhatsApp` | Open WhatsApp in a new tab (or the current window with `open = "window"`), or jump to it |
 | `:WhatsApp toggle` | Open or close |
 | `:WhatsApp Alice` | Open the chat or contact matching "Alice"; several matches open the search prefilled |
 | `:WhatsApp find` | Open the search, as `g/` does |
@@ -156,7 +156,7 @@ require("whatsapp").setup({
   notify = true,            -- vim.notify for messages in chats you are not viewing
   mark_read_on_view = true, -- read receipts for the open chat while the terminal has focus
   default_reaction = "👍",
-  open = "window",          -- or "tab"
+  open = "tab",             -- or "window" to open in the current window
   bidi = true,              -- put right-to-left text in display order; false if the terminal does it
   images = { mode = "auto" }, -- "tag" or "kitty"; auto picks kitty when the terminal supports it
 })

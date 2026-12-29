@@ -1099,6 +1099,8 @@ return function()
 
   -- The panes switch like one buffer: a file opened in any of them takes
   -- the whole view, and going back to the WhatsApp buffer rebuilds it.
+  check(S.opts.open == "tab", "WhatsApp opens in a new tab unless asked otherwise")
+  S.opts.open = "window"
   wa.close()
   vim.cmd("silent! only")
   vim.o.columns = 160

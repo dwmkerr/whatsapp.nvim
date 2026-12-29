@@ -26,7 +26,9 @@ local defaults = {
   mark_read_on_view = true,
   default_reaction = "👍",
   layout = "bubbles", -- or "lines"
-  open = "window", -- where :WhatsApp opens: the current "window" or a new "tab"
+  -- A new tab is what the plugin has always opened; "window" builds the
+  -- panes in the current window instead, like opening any other buffer.
+  open = "tab", -- where :WhatsApp opens: a new "tab" or the current "window"
   bidi = true, -- put right-to-left text in display order; false for terminals that do it themselves
   images = {
     mode = "auto", -- "auto" | "tag" | "kitty", see docs/configuration.md
