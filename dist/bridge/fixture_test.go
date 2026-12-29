@@ -682,3 +682,22 @@ func TestGroupMembersCanBeMentioned(t *testing.T) {
 		t.Errorf("plain text still goes as a plain conversation message: %v", &pm)
 	}
 }
+
+func TestMemberNamesStayOnOneLine(t *testing.T) {
+	w, _ := replayFixture(t, syntheticFixture)
+	ctx := context.Background()
+	gus := types.NewJID("447700900107", types.DefaultUserServer)
+	if err := w.cli.Store.Contacts.PutContactName(ctx, gus, "Gus", "Gus\nAlbright"); err != nil {
+		t.Fatal(err)
+	}
+	w.names.Delete(gus.String())
+	members, err := w.GroupMembers(ctx, "120363400000000007@g.us")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range members {
+		if strings.ContainsAny(m["name"], "\n\r") {
+			t.Errorf("a member's name stays on one line: %q", m["name"])
+		}
+	}
+}

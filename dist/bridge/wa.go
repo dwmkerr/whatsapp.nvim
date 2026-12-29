@@ -1509,7 +1509,9 @@ func (w *WA) GroupMembers(ctx context.Context, chatJID string) ([]map[string]str
 		if w.isMe(p) {
 			continue
 		}
-		name := w.participantName(ctx, p)
+		// The name goes into the compose text when picked; names are chosen
+		// by their owners, and a line break would split the message.
+		name := strings.Join(strings.Fields(w.participantName(ctx, p)), " ")
 		if name == "" {
 			name = p.JID.User
 		}
