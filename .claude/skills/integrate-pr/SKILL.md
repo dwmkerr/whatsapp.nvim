@@ -38,7 +38,8 @@ The branch starts where the contributor started, so their pull request merges in
 ```bash
 git fetch origin main "pull/$N/head:pr-$N"
 BASE=$(git merge-base origin/main pr-$N)
-git push origin "$BASE:refs/heads/integrate/pr-$N"
+# Braces matter: in zsh "$BASE:r..." reads :r as a modifier.
+git push origin "${BASE}:refs/heads/integrate/pr-${N}"
 ```
 
 ## 3. Merge the contributor's pull request into it
