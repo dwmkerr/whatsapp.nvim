@@ -14,6 +14,10 @@ local subcommands = {
   status = function() require("whatsapp").status() end,
   stop = function() require("whatsapp").stop() end,
   names = function() require("whatsapp").refresh_names() end,
+  find = function()
+    require("whatsapp").open()
+    require("whatsapp").find()
+  end,
 }
 
 vim.api.nvim_create_user_command("WhatsApp", function(cmd)

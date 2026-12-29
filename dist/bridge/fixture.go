@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -40,6 +45,10 @@ type fixtureMe struct {
 type fixtureName struct {
 	JID  string `json:"jid"`
 	Name string `json:"name"`
+	// LID is the contact's linked-device id. Groups mention people by it,
+	// and the store maps it back to the phone number, as the server's
+	// mapping does.
+	LID string `json:"lid,omitempty"`
 }
 
 // fixtureEvent is one entry in the timeline. Type picks which fields apply:
@@ -121,6 +130,10 @@ type fixtureMsg struct {
 	// HDOf makes this image or video the HD copy of an earlier one, which the
 	// phone sends straight after the first.
 	HDOf string `json:"hd_of,omitempty"`
+	// Mentions are the JIDs a message mentions, as "@<user>" in its text.
+	Mentions []string `json:"mentions,omitempty"`
+	// Gif makes a video one the phone plays as a looping GIF.
+	Gif bool `json:"gif,omitempty"`
 	// Poll is a poll's question, sent in the newest poll format.
 	Poll string `json:"poll,omitempty"`
 	// Hidden makes this the stand-in linked devices receive for a message
@@ -252,6 +265,12 @@ func (fx *fixture) message(m fixtureMsg, key *waCommon.MessageKey) *waE2E.Messag
 			ctxInfo.Participant = proto.String(m.QuotedFrom)
 		}
 	}
+	if len(m.Mentions) > 0 {
+		if ctxInfo == nil {
+			ctxInfo = &waE2E.ContextInfo{}
+		}
+		ctxInfo.MentionedJID = m.Mentions
+	}
 	switch m.Media {
 	case "image":
 		return &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: strOrNil(m.Caption), Mimetype: proto.String("image/jpeg"), ContextInfo: ctxInfo}}
@@ -260,7 +279,13 @@ func (fx *fixture) message(m fixtureMsg, key *waCommon.MessageKey) *waE2E.Messag
 	case "voice":
 		return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{PTT: proto.Bool(true), Seconds: proto.Uint32(7), Mimetype: proto.String("audio/ogg; codecs=opus")}}
 	case "video":
-		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: strOrNil(m.Caption), Seconds: proto.Uint32(12), Mimetype: proto.String("video/mp4"), ContextInfo: ctxInfo}}
+		v := &waE2E.VideoMessage{Caption: strOrNil(m.Caption), Seconds: proto.Uint32(12), Mimetype: proto.String("video/mp4"),
+			JPEGThumbnail: fixtureThumb(m.ID), ContextInfo: ctxInfo}
+		if m.Gif {
+			v.GifPlayback = proto.Bool(true)
+			v.Seconds = proto.Uint32(3)
+		}
+		return &waE2E.Message{VideoMessage: v}
 	case "document":
 		return &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{FileName: strOrNil(m.Filename), Caption: strOrNil(m.Caption), Mimetype: proto.String("application/pdf"), ContextInfo: ctxInfo}}
 	}
@@ -268,6 +293,32 @@ func (fx *fixture) message(m fixtureMsg, key *waCommon.MessageKey) *waE2E.Messag
 		return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(m.Text), ContextInfo: ctxInfo}}
 	}
 	return &waE2E.Message{Conversation: proto.String(m.Text)}
+}
+
+// fixtureThumb draws a small landscape thumbnail, as the phone embeds in
+// a video message: a dusk gradient with a hill, its colours picked by the
+// message id so neighbouring videos look different.
+func fixtureThumb(id string) []byte {
+	const w, h = 160, 90
+	seed := 0
+	for _, c := range id {
+		seed = seed*31 + int(c)
+	}
+	hue := uint8(seed % 120)
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			hill := float64(h)*0.62 - 14*math.Sin(float64(x)/float64(w)*math.Pi*1.6+float64(seed%7))
+			c := color.RGBA{uint8(60 + y), uint8(40 + hue/2 + uint8(y/2)), uint8(140 - y/2), 255}
+			if float64(y) > hill {
+				c = color.RGBA{uint8(30 + hue/3), uint8(70 + hue/4), 50, 255}
+			}
+			img.Set(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	_ = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 70})
+	return buf.Bytes()
 }
 
 func strOrNil(s string) *string {
@@ -294,6 +345,9 @@ func (fx *fixture) checkMsg(chat types.JID, m fixtureMsg, id string) error {
 	case "", "secret", "plain":
 	default:
 		return fmt.Errorf("unknown edit_kind %q", m.EditKind)
+	}
+	if m.Gif && m.Media != "video" {
+		return fmt.Errorf("message %s has gif but is not a video", id)
 	}
 	if m.EditKind != "" && m.EditOf == "" {
 		return fmt.Errorf("message %s has edit_kind but no edit_of", id)
@@ -605,8 +659,17 @@ func (w *WA) useFixture(ctx context.Context, fx *fixture) error {
 			return fmt.Errorf("contact %q: %w", c.JID, err)
 		}
 		w.names.Store(j.String(), c.Name)
-		if err := w.cli.Store.Contacts.PutContactName(ctx, j, c.Name, strings.Fields(c.Name)[0]); err != nil {
+		if err := w.cli.Store.Contacts.PutContactName(ctx, j, strings.Fields(c.Name)[0], c.Name); err != nil {
 			return err
+		}
+		if c.LID != "" {
+			lid, err := parseFixtureJID(c.LID)
+			if err != nil {
+				return fmt.Errorf("contact %q lid: %w", c.JID, err)
+			}
+			if err := w.cli.Store.LIDs.PutLIDMapping(ctx, lid, j); err != nil {
+				return err
+			}
 		}
 	}
 	for _, g := range fx.Groups {
