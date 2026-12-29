@@ -45,6 +45,10 @@ type fixtureMe struct {
 type fixtureName struct {
 	JID  string `json:"jid"`
 	Name string `json:"name"`
+	// LID is the contact's linked-device id. Groups mention people by it,
+	// and the store maps it back to the phone number, as the server's
+	// mapping does.
+	LID string `json:"lid,omitempty"`
 }
 
 // fixtureEvent is one entry in the timeline. Type picks which fields apply:
@@ -126,6 +130,8 @@ type fixtureMsg struct {
 	// HDOf makes this image or video the HD copy of an earlier one, which the
 	// phone sends straight after the first.
 	HDOf string `json:"hd_of,omitempty"`
+	// Mentions are the JIDs a message mentions, as "@<user>" in its text.
+	Mentions []string `json:"mentions,omitempty"`
 	// Gif makes a video one the phone plays as a looping GIF.
 	Gif bool `json:"gif,omitempty"`
 	// Poll is a poll's question, sent in the newest poll format.
@@ -258,6 +264,12 @@ func (fx *fixture) message(m fixtureMsg, key *waCommon.MessageKey) *waE2E.Messag
 		if m.QuotedFrom != "" {
 			ctxInfo.Participant = proto.String(m.QuotedFrom)
 		}
+	}
+	if len(m.Mentions) > 0 {
+		if ctxInfo == nil {
+			ctxInfo = &waE2E.ContextInfo{}
+		}
+		ctxInfo.MentionedJID = m.Mentions
 	}
 	switch m.Media {
 	case "image":
@@ -649,6 +661,15 @@ func (w *WA) useFixture(ctx context.Context, fx *fixture) error {
 		w.names.Store(j.String(), c.Name)
 		if err := w.cli.Store.Contacts.PutContactName(ctx, j, strings.Fields(c.Name)[0], c.Name); err != nil {
 			return err
+		}
+		if c.LID != "" {
+			lid, err := parseFixtureJID(c.LID)
+			if err != nil {
+				return fmt.Errorf("contact %q lid: %w", c.JID, err)
+			}
+			if err := w.cli.Store.LIDs.PutLIDMapping(ctx, lid, j); err != nil {
+				return err
+			}
 		}
 	}
 	for _, g := range fx.Groups {
