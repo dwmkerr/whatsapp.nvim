@@ -259,6 +259,10 @@ function M.ensure_buf(jid)
   })
   if is_group(jid) then
     vim.bo[buf].omnifunc = "v:lua.require'whatsapp.ui.compose'.omnifunc"
+    -- As on the phone, "@" lists everyone and typing narrows the list; with
+    -- Neovim's default completeopt the first member would be inserted at
+    -- once, and "@Ha" would become "@Ada FenwickHa".
+    vim.bo[buf].completeopt = "menu,menuone,noselect"
     M.load_members(jid)
     -- omnifunc decides whether this "@" starts a mention, not the mapping:
     -- with typeahead, as in a paste, the text before it is not in the buffer

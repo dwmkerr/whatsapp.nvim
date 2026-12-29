@@ -1022,11 +1022,14 @@ return function()
       end
       return real(method, params, cb)
     end
+    -- Neovim's default completeopt, as a user without a completion plugin
+    -- has it.
     local prev, opt = S.current, vim.o.completeopt
-    vim.o.completeopt = "menuone,noselect"
+    vim.o.completeopt = "menu,popup"
     S.current = group
     local buf = compose.ensure_buf(group)
     check(vim.bo[buf].omnifunc ~= "" and #compose.draft(group).members == 3, "a group compose buffer completes members")
+    check(vim.bo[buf].completeopt:find("noselect", 1, true) ~= nil, "typing @ inserts nothing until a member is picked")
     vim.cmd("tabnew")
     vim.api.nvim_win_set_buf(0, buf)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "mail a@" })
