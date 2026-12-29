@@ -21,15 +21,14 @@ The script file:
       ]
     }
 
-"keys" are sent as typed; use \\r for Enter and \\u001b for Escape. Without a
-Shellwright server on SHELLWRIGHT_URL (default http://localhost:7498/mcp) one
-is started for the run and stopped after. Standard library only.
+"keys" are sent as typed; use \\r for Enter and \\u001b for Escape. The pinned
+Shellwright is started on a free port for the run and stopped after; set
+SHELLWRIGHT_URL to use a server that is already running. Standard library only.
 """
-import json, os, shutil, subprocess, sys, time, urllib.request
+import json, os, shutil, socket, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-URL = os.environ.get("SHELLWRIGHT_URL", "http://localhost:7498/mcp")
-SHELLWRIGHT = "@dwmkerr/shellwright@0.1.10"
+SHELLWRIGHT = "@dwmkerr/shellwright@0.1.12"
 
 
 class Client:
@@ -76,13 +75,22 @@ def reachable(client):
         return False
 
 
+def free_port():
+    with socket.socket() as s:
+        s.bind(("localhost", 0))
+        return s.getsockname()[1]
+
+
 def start_server(root, cols, rows):
+    # A server left on the default port can be any Shellwright version, and
+    # the server does not report its version, so each run starts the pinned one.
+    port = free_port()
     log = open(os.path.join(root, "scratch", "shellwright", "server.log"), "a")
     proc = subprocess.Popen(
-        ["npx", "-y", SHELLWRIGHT, "--http", "--font-size", "14", "--cols", str(cols), "--rows", str(rows),
-         "--temp-dir", os.path.join(root, "scratch", "shellwright", "tmp")],
+        ["npx", "-y", SHELLWRIGHT, "--http", "--port", str(port), "--font-size", "14",
+         "--cols", str(cols), "--rows", str(rows), "--temp-dir", os.path.join(root, "scratch", "shellwright", "tmp")],
         cwd=root, stdout=log, stderr=log)
-    client = Client(URL)
+    client = Client(f"http://localhost:{port}/mcp")
     for _ in range(90):
         if reachable(client):
             return proc, client
@@ -118,8 +126,11 @@ def main():
     fixture = os.path.join(root, script.get("fixture", "dist/test/fixtures/synthetic.json"))
 
     server = None
-    client = Client(URL)
-    if not reachable(client):
+    if os.environ.get("SHELLWRIGHT_URL"):
+        client = Client(os.environ["SHELLWRIGHT_URL"])
+        if not reachable(client):
+            sys.exit(f"no Shellwright server at {os.environ['SHELLWRIGHT_URL']}")
+    else:
         server, client = start_server(root, cols, rows)
     subprocess.run(["make", "-C", root, "build"], check=True, stdout=subprocess.DEVNULL)
 
@@ -140,7 +151,7 @@ def main():
                 client.call("shell_send", session_id=sid, input=step["keys"], delay_ms=step.get("wait", 500))
             elif "screenshot" in step:
                 shot = client.call("shell_screenshot", session_id=sid, name=f"{label}-{step['screenshot']}")
-                download(shot["download_url"], os.path.join(out_dir, f"{label}-{step['screenshot']}.png"))
+                download(shot["download_png_url"], os.path.join(out_dir, f"{label}-{step['screenshot']}.png"))
             elif "until" in step:
                 wait_for(client, sid, step["until"], step.get("timeout", 30000))
                 time.sleep(step.get("wait", 0) / 1000)
@@ -148,7 +159,7 @@ def main():
                 time.sleep(step["wait"] / 1000)
         rec = client.call("shell_record_stop", session_id=sid, name=label)
         raw = os.path.join(out_dir, f"{label}-raw.gif")
-        download(rec["download_url"], raw)
+        download(rec["download_gif_url"], raw)
         client.call("shell_send", session_id=sid, input="\x1b:qa!\r", delay_ms=800)
     finally:
         client.call("shell_stop", session_id=sid)
