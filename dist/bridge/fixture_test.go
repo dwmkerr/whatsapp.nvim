@@ -145,14 +145,14 @@ func TestRepliesAlwaysCarryTheirQuote(t *testing.T) {
 	if m := by["BW12"]; m.QuotedText != "Who's helping with the reset on Sunday?" || m.QuotedSender != "Dev Patel-Ruiz" {
 		t.Errorf("a reply to a message older than the store uses the copy it carries: %+v", m)
 	}
-	sent, err := w.SendText(context.Background(), group, "Bringing chalk", "BW05")
+	sent, err := w.SendText(context.Background(), group, "Bringing chalk", "BW05", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if sent.QuotedMedia != "voice" || sent.QuotedSender != "Bram Okafor" {
 		t.Errorf("our own reply comes back with its quote: %+v", sent)
 	}
-	if mine, err := w.SendText(context.Background(), group, "Again", sent.ID); err != nil || mine.QuotedSender != "me" || mine.QuotedText != "Bringing chalk" {
+	if mine, err := w.SendText(context.Background(), group, "Again", sent.ID, nil); err != nil || mine.QuotedSender != "me" || mine.QuotedText != "Bringing chalk" {
 		t.Errorf("a reply to our own message quotes \"me\": %+v %v", mine, err)
 	}
 }
@@ -267,7 +267,7 @@ func TestStoredGroupPlaceholderIsRetried(t *testing.T) {
 func TestFixtureSendsStayLocal(t *testing.T) {
 	w, _ := replayFixture(t, syntheticFixture)
 	jid := "447700900105@s.whatsapp.net"
-	m, err := w.SendText(context.Background(), jid, "On my way", "ELIN03")
+	m, err := w.SendText(context.Background(), jid, "On my way", "ELIN03", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -491,5 +491,104 @@ func TestFixtureTypingReachesTheEditor(t *testing.T) {
 	_, out := replayFixture(t, path)
 	if !strings.Contains(out.String(), `"event":"typing"`) || !strings.Contains(out.String(), `"state":"composing"`) {
 		t.Errorf("a typing event reaches the editor as the phone's would: %s", out.String())
+	}
+}
+
+func TestMentionsShowNames(t *testing.T) {
+	w, out := replayFixture(t, syntheticFixture)
+	ctx := context.Background()
+	group := types.NewJID("120363400000000001", types.GroupServer)
+	ada := types.NewJID("447700900101", types.DefaultUserServer)
+	bram := types.NewJID("447700900102", types.DefaultUserServer)
+	bramLID := types.NewJID("111111111111111", types.HiddenUserServer)
+	lidOnly := types.NewJID("222222222222222", types.HiddenUserServer)
+	noName := types.NewJID("333333333333333", types.HiddenUserServer)
+	if err := w.cli.Store.LIDs.PutLIDMapping(ctx, bramLID, bram); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.cli.Store.LIDs.PutLIDMapping(ctx, noName, types.NewJID("447700900999", types.DefaultUserServer)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.cli.Store.Contacts.PutPushName(ctx, lidOnly, "Sophia"); err != nil {
+		t.Fatal(err)
+	}
+
+	send := func(id, text string, ci *waE2E.ContextInfo) {
+		w.handleEvent(&events.Message{
+			Info: types.MessageInfo{
+				MessageSource: types.MessageSource{Chat: group, Sender: ada, IsGroup: true},
+				ID:            id, Timestamp: time.Now(),
+			},
+			Message: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(text), ContextInfo: ci}},
+		})
+	}
+	text := "@111111111111111 @222222222222222? @333333333333333 @447700900000 @444444444444444 not @1111111111111119"
+	send("MENTION01", text, &waE2E.ContextInfo{MentionedJID: []string{
+		bramLID.String(), lidOnly.String(), noName.String(), "447700900000@s.whatsapp.net", "444444444444444@lid",
+	}})
+	send("MENTION02", "agreed", &waE2E.ContextInfo{StanzaID: proto.String("MENTION01"), Participant: proto.String(ada.String())})
+
+	want := "@Bram Okafor @Sophia? @+447700900999 @me @444444444444444 not @1111111111111119"
+	msgs, err := w.ListMessages(group.String(), 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Message{}
+	for _, m := range msgs {
+		by[m.ID] = m
+	}
+	if got := by["MENTION01"].Text; got != want {
+		t.Errorf("listed text\n got %q\nwant %q", got, want)
+	}
+	if got := by["MENTION02"].QuotedText; got != want {
+		t.Errorf("quoted text\n got %q\nwant %q", got, want)
+	}
+	if !strings.Contains(out.String(), "@Bram Okafor @Sophia?") {
+		t.Error("the live message event shows names too")
+	}
+	if m, err := w.store.GetMessage(group.String(), "MENTION01"); err != nil || m.Text != text {
+		t.Errorf("the store keeps the text as sent: %q, %v", m.Text, err)
+	}
+}
+
+func TestGroupMembersCanBeMentioned(t *testing.T) {
+	w, _ := replayFixture(t, syntheticFixture)
+	ctx := context.Background()
+	group := "120363400000000007@g.us"
+	members, err := w.GroupMembers(ctx, group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, m := range members {
+		names = append(names, m["name"])
+	}
+	if got := strings.Join(names, ", "); got != "Ada Fenwick, Bram Okafor, Gus Albright, Hana Iqbal" {
+		t.Errorf("members are everyone but me, by name: %s", got)
+	}
+	if _, err := w.GroupMembers(ctx, "447700900101@s.whatsapp.net"); err == nil {
+		t.Error("a direct chat has no members to mention")
+	}
+
+	ada := members[0]["jid"]
+	user := strings.Split(ada, "@")[0]
+	sent, err := w.SendText(ctx, group, "@"+user+" see you there", "", []string{ada})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent.Text != "@Ada Fenwick see you there" {
+		t.Errorf("the sent message shows the name: %q", sent.Text)
+	}
+	if got := mentioned(sent.raw); len(got) != 1 || got[0] != ada {
+		t.Errorf("the message carries the mention, so WhatsApp notifies Ada: %v", got)
+	}
+
+	plain, err := w.SendText(ctx, group, "no mentions", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pm waE2E.Message
+	if err := proto.Unmarshal(plain.raw, &pm); err != nil || pm.GetConversation() != "no mentions" {
+		t.Errorf("plain text still goes as a plain conversation message: %v", &pm)
 	}
 }

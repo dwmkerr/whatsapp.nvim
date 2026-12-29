@@ -40,6 +40,7 @@ local keys = {
   },
   compose = {
     { ":w", "send" },
+    { "@", "in a group: mention someone" },
     { "q", "cancel reply" },
     { "<CR> gx", "media menu / open media (normal mode)" },
     { "]m [m", "next / previous media" },
