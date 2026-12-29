@@ -139,9 +139,10 @@ func dispatch(ctx context.Context, wa *WA, req Request) (interface{}, error) {
 		return wa.ListMessages(p.JID, p.Limit, p.Before)
 	case "message.send":
 		var p struct {
-			JID     string `json:"jid"`
-			Text    string `json:"text"`
-			ReplyTo string `json:"reply_to"`
+			JID      string   `json:"jid"`
+			Text     string   `json:"text"`
+			ReplyTo  string   `json:"reply_to"`
+			Mentions []string `json:"mentions"`
 		}
 		if err := params(req, &p); err != nil {
 			return nil, err
@@ -149,7 +150,7 @@ func dispatch(ctx context.Context, wa *WA, req Request) (interface{}, error) {
 		if p.Text == "" {
 			return nil, errors.New("empty message")
 		}
-		return wa.SendText(ctx, p.JID, p.Text, p.ReplyTo)
+		return wa.SendText(ctx, p.JID, p.Text, p.ReplyTo, p.Mentions)
 	case "message.react":
 		var p struct {
 			JID   string `json:"jid"`
@@ -199,6 +200,14 @@ func dispatch(ctx context.Context, wa *WA, req Request) (interface{}, error) {
 		return map[string]string{"path": path}, nil
 	case "names.refresh":
 		return map[string]int{"renamed": wa.RefreshNames(ctx)}, nil
+	case "group.members":
+		var p struct {
+			JID string `json:"jid"`
+		}
+		if err := params(req, &p); err != nil {
+			return nil, err
+		}
+		return wa.GroupMembers(ctx, p.JID)
 	case "contacts.search":
 		var p struct {
 			Query string `json:"query"`
