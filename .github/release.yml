@@ -1,0 +1,12 @@
+# Release notes for "Generate release notes" on GitHub and
+# `gh release create --generate-notes`. Every merged pull request is listed
+# with its author's @handle, and first-time contributors get their own
+# "New Contributors" section, so thanking people needs no extra step.
+changelog:
+  exclude:
+    authors:
+      - dependabot
+  categories:
+    - title: Changes
+      labels:
+        - "*"
