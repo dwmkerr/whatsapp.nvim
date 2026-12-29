@@ -91,7 +91,9 @@ def start_server(root, cols, rows):
          "--cols", str(cols), "--rows", str(rows), "--temp-dir", os.path.join(root, "scratch", "shellwright", "tmp")],
         cwd=root, stdout=log, stderr=log)
     client = Client(f"http://localhost:{port}/mcp")
-    for _ in range(90):
+    # The first run of a new version installs it through npx and compiles
+    # node-pty, which takes about a minute before the server can answer.
+    for _ in range(180):
         if reachable(client):
             return proc, client
         time.sleep(1)
