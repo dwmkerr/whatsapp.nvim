@@ -470,6 +470,18 @@ func (w *WA) handleMessage(evt *events.Message, live bool) {
 		return
 	}
 	ctx := context.Background()
+	if rm := evt.Message.GetReactionMessage(); rm != nil {
+		ts := rm.GetSenderTimestampMS()
+		if ts <= 0 {
+			ts = evt.Info.Timestamp.UnixMilli()
+		}
+		sender := w.canonical(ctx, evt.Info.Sender, evt.Info.SenderAlt)
+		if evt.Info.IsFromMe {
+			sender = w.cli.Store.ID.ToNonAD()
+		}
+		w.applyReaction(w.canonical(ctx, evt.Info.Chat, evt.Info.RecipientAlt), rm.GetKey().GetID(), sender, rm.GetText(), ts, live)
+		return
+	}
 	if target, content, ok := w.edit(ctx, evt); ok {
 		w.applyEdit(w.canonical(ctx, evt.Info.Chat, evt.Info.RecipientAlt), target, content, live)
 		return
@@ -576,6 +588,13 @@ func (w *WA) handleHistorySync(evt *events.HistorySync) {
 			}
 			w.handleMessage(parsed, false)
 			count++
+			// The phone sends the reactions on a message along with it.
+			chat := w.canonical(context.Background(), jid, types.EmptyJID)
+			for _, r := range hm.GetMessage().GetReactions() {
+				if who, ok := w.reactor(jid, r.GetKey()); ok {
+					w.applyReaction(chat, parsed.Info.ID, who, r.GetText(), r.GetSenderTimestampMS(), false)
+				}
+			}
 		}
 		if conv.GetArchived() {
 			_ = w.store.SetArchived(w.canonical(context.Background(), jid, types.EmptyJID).String(), true)
@@ -739,21 +758,34 @@ func (w *WA) quote(ctx context.Context, m *Message) {
 	}
 }
 
-func (w *WA) React(ctx context.Context, chatJID, msgID, emoji string) error {
+// React puts emoji on a message, or takes our reaction back with "", and
+// returns the message's reactions afterwards. The server does not echo our
+// own reaction to this device, so it is stored here once sent.
+func (w *WA) React(ctx context.Context, chatJID, msgID, emoji string) ([]Reaction, error) {
 	chat, err := types.ParseJID(chatJID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	target, err := w.store.GetMessage(chatJID, msgID)
 	if err != nil {
-		return fmt.Errorf("unknown message %s", msgID)
+		return nil, fmt.Errorf("unknown message %s", msgID)
 	}
-	if w.fixture {
-		return nil
+	if w.cli.Store.ID == nil {
+		return nil, errors.New("not paired")
 	}
-	sender, _ := types.ParseJID(target.Sender)
-	_, err = w.cli.SendMessage(ctx, chat, w.cli.BuildReaction(chat, sender, types.MessageID(msgID), emoji))
-	return err
+	ts := time.Now().UnixMilli()
+	if !w.fixture {
+		sender, _ := types.ParseJID(target.Sender)
+		msg := w.cli.BuildReaction(chat, sender, types.MessageID(msgID), emoji)
+		ts = msg.ReactionMessage.GetSenderTimestampMS()
+		if _, err := w.cli.SendMessage(ctx, chat, msg); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := w.store.SetReaction(chatJID, msgID, w.cli.Store.ID.ToNonAD().String(), emoji, ts); err != nil {
+		return nil, err
+	}
+	return w.reactions(chatJID, msgID), nil
 }
 
 // MarkRead clears the local counter and sends read receipts for recent
@@ -983,6 +1015,7 @@ func (w *WA) ListMessages(jid string, limit int, before int64) ([]Message, error
 		w.quote(context.Background(), &msgs[i])
 		kept = append(kept, msgs[i])
 	}
+	w.attachReactions(jid, kept)
 	return kept, nil
 }
 
@@ -1059,6 +1092,108 @@ func (w *WA) applyEdit(chat types.JID, target string, content *waE2E.Message, li
 	}
 	w.out.Emit("message.edited", map[string]string{"chat_jid": chat.String(), "id": target, "text": e.Text})
 	w.out.Emit("chats.changed", nil)
+}
+
+// reactor is who sent a reaction, from the reaction's own key: ourselves,
+// the member named in a group, or the other side of a direct chat.
+func (w *WA) reactor(chat types.JID, key *waCommon.MessageKey) (types.JID, bool) {
+	if key.GetFromMe() {
+		return w.cli.Store.ID.ToNonAD(), true
+	}
+	from := chat
+	if p := key.GetParticipant(); p != "" {
+		j, err := types.ParseJID(p)
+		if err != nil {
+			return types.EmptyJID, false
+		}
+		from = j
+	}
+	return w.canonical(context.Background(), from, types.EmptyJID), true
+}
+
+// applyReaction stores a reaction and, live, tells the editor the message's
+// reactions now.
+func (w *WA) applyReaction(chat types.JID, target string, sender types.JID, emoji string, tsMS int64, live bool) {
+	if target == "" {
+		return
+	}
+	changed, err := w.store.SetReaction(chat.String(), target, sender.String(), emoji, tsMS)
+	if err != nil {
+		w.log.Warnf("reaction to %s: %v", target, err)
+		return
+	}
+	if !changed || !live {
+		return
+	}
+	w.out.Emit("message.reacted", map[string]interface{}{
+		"chat_jid": chat.String(), "id": target, "reactions": w.reactions(chat.String(), target),
+	})
+}
+
+// attachReactions fills in each message's reactions, in one query.
+func (w *WA) attachReactions(chat string, msgs []Message) {
+	ids := make([]string, len(msgs))
+	for i := range msgs {
+		ids[i] = msgs[i].ID
+	}
+	rows, err := w.store.Reactions(chat, ids)
+	if err != nil {
+		w.log.Warnf("reactions in %s: %v", chat, err)
+		return
+	}
+	by := map[string][]ReactionRow{}
+	for _, r := range rows {
+		by[r.MsgID] = append(by[r.MsgID], r)
+	}
+	for i := range msgs {
+		msgs[i].Reactions = w.group(by[msgs[i].ID])
+	}
+}
+
+func (w *WA) reactions(chat, id string) []Reaction {
+	rows, err := w.store.Reactions(chat, []string{id})
+	if err != nil {
+		w.log.Warnf("reactions to %s: %v", id, err)
+	}
+	if out := w.group(rows); out != nil {
+		return out
+	}
+	return []Reaction{}
+}
+
+// group turns reactions into one entry per emoji, most used first, ties
+// by who reacted first, with who reacted by name: "me" for us.
+func (w *WA) group(rows []ReactionRow) []Reaction {
+	if len(rows) == 0 {
+		return nil
+	}
+	me := ""
+	if w.cli.Store.ID != nil {
+		me = w.cli.Store.ID.ToNonAD().String()
+	}
+	ctx := context.Background()
+	var out []Reaction
+	index := map[string]int{}
+	for _, r := range rows {
+		i, ok := index[r.Emoji]
+		if !ok {
+			i = len(out)
+			index[r.Emoji] = i
+			out = append(out, Reaction{Emoji: r.Emoji, first: r.TS})
+		}
+		mine := r.Sender == me
+		jid, _ := types.ParseJID(r.Sender)
+		out[i].Count++
+		out[i].Mine = out[i].Mine || mine
+		out[i].Who = append(out[i].Who, w.senderName(ctx, jid, "", mine))
+	}
+	sort.SliceStable(out, func(a, b int) bool {
+		if out[a].Count != out[b].Count {
+			return out[a].Count > out[b].Count
+		}
+		return out[a].first < out[b].first
+	})
+	return out
 }
 
 // RepairUnsupported reads rows that older bridges stored as unsupported

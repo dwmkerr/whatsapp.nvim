@@ -18,7 +18,8 @@
     { "jid": "120363400000000002@g.us", "name": "Five-a-side Fridays" },
     { "jid": "120363400000000003@g.us", "name": "Allotment Society" },
     { "jid": "120363400000000004@g.us", "name": "Book Club" },
-    { "jid": "120363400000000009@g.us", "name": "ועד הבית" }
+    { "jid": "120363400000000009@g.us", "name": "ועד הבית" },
+    { "jid": "120363400000000010@g.us", "name": "Supper Club" }
   ],
   "events": [
     {
@@ -190,6 +191,25 @@
             { "id": "VH03", "from": "me", "text": "אני אתרגם 👍", "at": "-123h45m" },
             { "id": "VH04", "from": "447700900108@s.whatsapp.net", "text": "مرحبا، سأكون هناك الساعة ٨", "at": "-123h40m" }
           ]
+        },
+        {
+          "jid": "120363400000000010@g.us",
+          "name": "Supper Club",
+          "messages": [
+            { "id": "SC01", "from": "447700900108@s.whatsapp.net", "text": "Friday at mine, I'm doing the lasagne", "at": "-8h",
+              "reactions": [
+                { "from": "447700900101@s.whatsapp.net", "emoji": "😍" },
+                { "from": "me", "emoji": "😍" },
+                { "from": "447700900104@s.whatsapp.net", "emoji": "👍" },
+                { "from": "447700900102@s.whatsapp.net", "emoji": "😍" }
+              ] },
+            { "id": "SC02", "from": "me", "text": "I'll bring dessert", "at": "-7h50m",
+              "reactions": [
+                { "from": "447700900108@s.whatsapp.net", "emoji": "❤️" },
+                { "from": "447700900102@s.whatsapp.net", "emoji": "👍" }
+              ] },
+            { "id": "SC03", "from": "447700900104@s.whatsapp.net", "text": "Can someone pick up wine on the way?", "at": "-7h40m" }
+          ]
         }
       ]
     },
@@ -287,6 +307,22 @@
       "chat": "120363400000000008@g.us", "id": "QN01", "from": "447700900103@s.whatsapp.net",
       "text": "Welcome! Thursday at 8, the Lamb",
       "delay_ms": 400
+    },
+    {
+      "type": "message",
+      "note": "Reactions while the plugin is open: Dev reacts to the wine question, then changes it, and Bram takes back his thumbs up on my message.",
+      "chat": "120363400000000010@g.us", "id": "SC04", "from": "447700900104@s.whatsapp.net",
+      "react_to": "SC03", "reaction": "🙏", "delay_ms": 1500
+    },
+    {
+      "type": "message",
+      "chat": "120363400000000010@g.us", "id": "SC05", "from": "447700900104@s.whatsapp.net",
+      "react_to": "SC03", "reaction": "🍷", "delay_ms": 1500
+    },
+    {
+      "type": "message",
+      "chat": "120363400000000010@g.us", "id": "SC06", "from": "447700900102@s.whatsapp.net",
+      "react_to": "SC02", "reaction": "", "delay_ms": 1500
     },
     {
       "type": "message",

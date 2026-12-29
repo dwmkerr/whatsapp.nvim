@@ -103,6 +103,23 @@ function M.waveform(levels, cols)
   return table.concat(out)
 end
 
+-- Reactions as the phone's badge shows them: up to three emoji, most used
+-- first, and the total when more than one person reacted. nil when none.
+function M.reaction_badge(m)
+  local rs = m.reactions
+  if not rs or #rs == 0 then
+    return nil
+  end
+  local shown, total = {}, 0
+  for i, r in ipairs(rs) do
+    if i <= 3 then
+      shown[#shown + 1] = text.single_line(r.emoji)
+    end
+    total = total + (r.count or 1)
+  end
+  return table.concat(shown) .. (total > 1 and (" " .. total) or "")
+end
+
 local function media_tag(m)
   if m.media_type == nil or m.media_type == "" then
     return nil
@@ -309,7 +326,10 @@ function M.bubbles(messages, is_group, width, image_cols)
       quote = "↳ " .. quote
     end
     local rows = body_rows(m, tag, inner_max)
-    local inner = math.min(inner_max, math.max(dw(who) + 2, #time + 2, 8))
+    local badge = M.reaction_badge(m)
+    -- The footer holds the badge on the left and the time on the right.
+    local foot_need = #time + 2 + (badge and (dw(badge) + 3) or 0)
+    local inner = math.min(inner_max, math.max(dw(who) + 2, foot_need, 8))
     if quote then
       inner = math.max(inner, dw(quote))
     end
@@ -341,6 +361,11 @@ function M.bubbles(messages, is_group, width, image_cols)
       end
     end
     local foot_prefix = indent .. "╰" .. string.rep("─", inner - #time - 1) .. " "
+    if badge then
+      local start = indent .. "╰─ "
+      foot_prefix = start .. badge .. " " .. string.rep("─", math.max(1, inner - #time - dw(badge) - 4)) .. " "
+      spans[#spans + 1] = { #lines, #start, #start + #badge, "WhatsAppReaction" }
+    end
     local n3 = add(foot_prefix .. time .. " ─╯", m, bubble, #indent)
     spans[#spans + 1] = { n3 - 1, #foot_prefix, #foot_prefix + #time, "WhatsAppTime" }
   end
@@ -447,6 +472,12 @@ function M.conversation(messages, is_group, width)
       local from = #lines[last] + 1
       lines[last] = lines[last] .. " edited"
       spans[#spans + 1] = { last - 1, from, -1, "WhatsAppTime" }
+    end
+    local badge = M.reaction_badge(m)
+    if badge then
+      local from = #lines[last] + 2
+      lines[last] = lines[last] .. "  " .. badge
+      spans[#spans + 1] = { last - 1, from, from + #badge, "WhatsAppReaction" }
     end
   end
   return lines, owners, spans

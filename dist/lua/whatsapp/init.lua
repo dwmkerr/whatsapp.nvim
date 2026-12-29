@@ -53,6 +53,7 @@ local function define_highlights()
   hl("WhatsAppLink", { link = "Underlined" })
   hl("WhatsAppSeparator", { link = "Comment" })
   hl("WhatsAppQuote", { link = "Comment" })
+  hl("WhatsAppReaction", { link = "Special" })
   hl("WhatsAppBubble", { link = "Normal" })
   hl("WhatsAppBubbleMe", { link = "DiffAdd" })
 end
@@ -291,6 +292,16 @@ local function wire_events()
       queue_notification(d.chat_name)
     end
     M.refresh_chats_soon()
+  end)
+  client.on("message.reacted", function(d)
+    for _, m in ipairs(S.messages[d.chat_jid] or {}) do
+      if m.id == d.id then
+        m.reactions = d.reactions
+      end
+    end
+    if S.current == d.chat_jid and S.layout_valid() then
+      chat.render()
+    end
   end)
   client.on("message.edited", function(d)
     for _, m in ipairs(S.messages[d.chat_jid] or {}) do
@@ -579,20 +590,51 @@ function M.cancel_reply()
   compose.update_winbar()
 end
 
+-- Who reacted with what, "👍 Ada, You · ❤️ Bram", for the prompt.
+local function reaction_summary(m)
+  local parts = {}
+  for _, r in ipairs(m.reactions or {}) do
+    local who = {}
+    for _, name in ipairs(r.who or {}) do
+      who[#who + 1] = name == "me" and "You" or display.name(name)
+    end
+    parts[#parts + 1] = display.single_line(r.emoji) .. " " .. table.concat(who, ", ")
+  end
+  return table.concat(parts, " · ")
+end
+
+-- r: react to a message. The prompt says who has reacted already. With a
+-- reaction of our own, an empty answer takes it back, as tapping it does on
+-- the phone; without one, it sends the default.
 function M.react_to(m)
   if not m then
     return
   end
-  vim.ui.input({ prompt = "Reaction (empty = " .. S.opts.default_reaction .. "): " }, function(emoji)
+  local mine
+  for _, r in ipairs(m.reactions or {}) do
+    if r.mine then
+      mine = r.emoji
+    end
+  end
+  local summary = reaction_summary(m)
+  local ask = mine and ("Reaction (empty removes " .. mine .. "): ")
+    or ("Reaction (empty = " .. S.opts.default_reaction .. "): ")
+  vim.ui.input({ prompt = (summary ~= "" and (summary .. " │ ") or "") .. ask }, function(emoji)
     if emoji == nil then
       return
     end
-    if emoji == "" then
+    emoji = vim.trim(emoji)
+    if emoji == "" and not mine then
       emoji = S.opts.default_reaction
     end
-    client.request("message.react", { jid = m.chat_jid, id = m.id, emoji = emoji }, function(err)
+    client.request("message.react", { jid = m.chat_jid, id = m.id, emoji = emoji }, function(err, reactions)
       if err then
         notify("reaction failed: " .. err, vim.log.levels.ERROR)
+        return
+      end
+      m.reactions = reactions
+      if S.current == m.chat_jid then
+        chat.render()
       end
     end)
   end)
