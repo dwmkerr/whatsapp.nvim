@@ -14,6 +14,7 @@ Never commit to `main` and never push to `main`. This holds for this repository 
 - Do not push anything unless asked. Pushing a branch to open a pull request the maintainer asked for counts as asked.
 - Never force-push unless the maintainer asks for that specific force-push.
 - If you find local commits on `main`, stop and ask before doing anything else.
+- Pull requests are squash-merged. A contributor's pull request that needs fixes before it can land goes through the `integrate-pr` skill instead: it is merged into an integration branch, fixed there, and reaches `main` with a merge commit, so the contributor stays the author of their commit.
 
 ## Working
 

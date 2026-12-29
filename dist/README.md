@@ -36,8 +36,11 @@ lazy.nvim:
 {
   "dwmkerr/whatsapp.nvim",
   build = "make build",
-  config = function()
-    vim.opt.rtp:append(vim.fn.stdpath("data") .. "/lazy/whatsapp.nvim/nvim")
+  config = function(plugin)
+    -- lazy.nvim only sources plugin/ from the repository root, so source
+    -- the one in dist/ that defines :WhatsApp.
+    vim.opt.rtp:append(plugin.dir .. "/dist")
+    vim.cmd.source(plugin.dir .. "/dist/plugin/whatsapp.lua")
     require("whatsapp").setup()
   end,
 }
@@ -59,9 +62,10 @@ While a chat is open and the terminal has focus the device is marked online, so 
 
 | Command | What |
 |---|---|
-| `:WhatsApp` | Open WhatsApp in the current window, or jump to it |
+| `:WhatsApp` | Open WhatsApp in a new tab (or the current window with `open = "window"`), or jump to it |
 | `:WhatsApp toggle` | Open or close |
-| `:WhatsApp Alice` | Open and jump to the chat matching "Alice" |
+| `:WhatsApp Alice` | Open the chat or contact matching "Alice"; several matches open the search prefilled |
+| `:WhatsApp find` | Open the search, as `g/` does |
 | `:WhatsApp login` | Show the pairing QR code in the chat pane (`pair` also works) |
 | `:WhatsApp logout` | Unlink this device from your phone and forget the local session |
 | `:WhatsApp status` | Bridge status |
@@ -76,6 +80,7 @@ Chat list (left):
 |---|---|
 | `<CR>` `l` | Open chat |
 | `i` | Open chat and start composing |
+| `g/` | Search chats and contacts, from any pane. The list filters as you type: chats first, then contacts with no chat yet, marked `new`. `<CR>` opens the highlighted row, `<C-n>` `<C-p>` move, `<Esc>` brings the full list back |
 | `u` | Jump to next unread chat |
 | `f` | Cycle the filter: all / unread / groups |
 | `<CR>` on Archived | Open archived chats; `q` or `<BS>` goes back |
@@ -111,6 +116,7 @@ Compose (bottom):
 | Key | What |
 |---|---|
 | `:w` | Send |
+| `@` | In a group, complete a member's name to mention them; they get notified as on the phone |
 | `q` | Cancel reply |
 | `<CR>` `gx` | Media menu / open media, in normal mode |
 | `]m` `[m` | Next / previous media |
@@ -131,9 +137,9 @@ font-codepoint-map = U+0590-U+05FF,U+FB1D-U+FB4F=Liberation Mono
 
 kitty has `symbol_map` and WezTerm a font fallback list for the same thing.
 
+Each chat keeps its own draft and reply target. A chat with an unsent draft says `draft` in the list and moves to the top, the latest edited first, as on the phone. Drafts are saved to `drafts.json` in the store directory (readable only by you) and come back after a restart; set `persist_drafts = false` to keep them in memory only. Logging out deletes them. A send response only clears the original draft if it has not been edited while sending.
 Reactions show in the bottom edge of the bubble, as on the phone: up to three emoji, most used first, and how many people reacted, `╰─ 😍👍 4 ──── 14:22 ─╯`. In the lines layout they follow the text. They update live. `r` on a message lists who reacted with what; with a reaction of your own there, an empty answer takes it back.
 
-Each chat keeps its own draft and reply target in memory until Neovim exits. Switching chats or closing WhatsApp preserves unsent drafts. A send response only clears the original draft if it has not been edited while sending.
 
 Media shows as a tag in the message: `[image photo.jpg]`, `[video clip.mp4 0:12]`, and voice notes as duration plus waveform, `[voice 0:42 ▁▃▇▂▅▁▇▃▂▁▅▂]`. `⇣` means not downloaded yet, `✓` means the file is in the cache. Links are underlined and open as terminal hyperlinks, whole even when wrapped; `gx` opens the link under the cursor and otherwise acts on media. `<CR>` and `gx` act on the media under the cursor, or on the newest media in the chat when the cursor is elsewhere; that target carries a key hint on a line under it, and `]m` `[m` move between attachments. The compose pane counts as the slot after the last attachment: `]m` past the end returns to compose, `[m` from compose lands on the newest attachment.
 
@@ -147,11 +153,12 @@ require("whatsapp").setup({
   list_width = 32,
   unread_count = false,     -- show how many messages are unread, left of the time
   compose_height = 3,
+  persist_drafts = true,   -- unsent drafts survive a restart
   page_size = 100,          -- messages per page
   notify = true,            -- vim.notify for messages in chats you are not viewing
   mark_read_on_view = true, -- read receipts for the open chat while the terminal has focus
   default_reaction = "👍",
-  open = "window",          -- or "tab"
+  open = "tab",             -- or "window" to open in the current window
   bidi = true,              -- put right-to-left text in display order; false if the terminal does it
   images = { mode = "auto" }, -- "tag" or "kitty"; auto picks kitty when the terminal supports it
 })
@@ -176,7 +183,7 @@ printf '{"id":1,"method":"status"}\n' | ./bin/wa-bridge -store /tmp/wa
 
 One JSON object per line. Requests carry an `id` and `method`; responses echo the `id` with `result` or `error`; events have no `id`.
 
-Methods: `status`, `pair.start`, `logout`, `chats.list`, `messages.list {jid, limit, before}`, `message.send {jid, text, reply_to}`, `message.react {jid, id, emoji}`, `chat.read {jid}`, `chat.unread {jid}`, `presence {available}`, `media.download {jid, id}`, `contacts.search {query}`.
+Methods: `status`, `pair.start`, `logout`, `chats.list`, `messages.list {jid, limit, before}`, `message.send {jid, text, reply_to, mentions}`, `message.react {jid, id, emoji}`, `chat.read {jid}`, `chat.unread {jid}`, `presence {available}`, `media.download {jid, id}`, `contacts.search {query}`, `group.members {jid}`.
 
 Events: `ready`, `unpaired`, `connected`, `disconnected`, `logged_out`, `pair.qr {lines}`, `pair.ok`, `pair.timeout`, `pair.error`, `typing {chat, sender, sender_name, state, media}`, `message {chat_name, message}`, `chats.changed`, `sync.progress`, `sync.done`, `appstate.waiting {name}`, `appstate.synced {name}`, `fatal`.
 

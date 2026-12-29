@@ -532,6 +532,7 @@ func (w *WA) handleMessage(evt *events.Message, live bool) {
 	}
 	w.decorate(&m)
 	w.quote(ctx, &m)
+	w.mentions(ctx, &m)
 	if name == "" {
 		name = groupPlaceholder(chat.User)
 		if c, err := w.store.GetChat(chat.String()); err == nil {
@@ -681,7 +682,10 @@ func (w *WA) senderName(ctx context.Context, jid types.JID, pushName string, fro
 	return jid.User
 }
 
-func (w *WA) SendText(ctx context.Context, chatJID, text, replyTo string) (Message, error) {
+// SendText sends text, as a reply when replyTo is set. Each JID in mentions
+// must appear in text as "@<user>": that is what the phone replaces with the
+// name, and what makes WhatsApp notify the person mentioned.
+func (w *WA) SendText(ctx context.Context, chatJID, text, replyTo string, mentions []string) (Message, error) {
 	chat, err := types.ParseJID(chatJID)
 	if err != nil {
 		return Message{}, fmt.Errorf("bad jid: %w", err)
@@ -690,16 +694,19 @@ func (w *WA) SendText(ctx context.Context, chatJID, text, replyTo string) (Messa
 		return Message{}, errors.New("not connected")
 	}
 	msg := &waE2E.Message{}
-	if replyTo == "" {
+	if replyTo == "" && len(mentions) == 0 {
 		msg.Conversation = proto.String(text)
 	} else {
-		ctxInfo := &waE2E.ContextInfo{StanzaID: proto.String(replyTo)}
-		if q, err := w.store.GetMessage(chatJID, replyTo); err == nil {
-			ctxInfo.Participant = proto.String(q.Sender)
-			if q.raw != nil {
-				var qm waE2E.Message
-				if proto.Unmarshal(q.raw, &qm) == nil {
-					ctxInfo.QuotedMessage = &qm
+		ctxInfo := &waE2E.ContextInfo{MentionedJID: mentions}
+		if replyTo != "" {
+			ctxInfo.StanzaID = proto.String(replyTo)
+			if q, err := w.store.GetMessage(chatJID, replyTo); err == nil {
+				ctxInfo.Participant = proto.String(q.Sender)
+				if q.raw != nil {
+					var qm waE2E.Message
+					if proto.Unmarshal(q.raw, &qm) == nil {
+						ctxInfo.QuotedMessage = &qm
+					}
 				}
 			}
 		}
@@ -720,6 +727,7 @@ func (w *WA) SendText(ctx context.Context, chatJID, text, replyTo string) (Messa
 	_ = w.store.UpsertChat(chatJID, "", chat.Server == types.GroupServer, m.TS)
 	_, _ = w.store.InsertMessage(m)
 	w.quote(ctx, &m)
+	w.mentions(ctx, &m)
 	return m, nil
 }
 
@@ -732,6 +740,7 @@ func (w *WA) quote(ctx context.Context, m *Message) {
 	}
 	if q, err := w.store.GetMessage(m.ChatJID, m.QuotedID); err == nil {
 		m.QuotedText, m.QuotedMedia, m.QuotedFilename = q.Text, q.MediaType, q.Filename
+		m.QuotedText = w.mentionNames(ctx, m.QuotedText, mentioned(q.raw))
 		m.QuotedSender = q.SenderName
 		if q.FromMe {
 			m.QuotedSender = "me"
@@ -748,6 +757,7 @@ func (w *WA) quote(ctx context.Context, m *Message) {
 	}
 	e := extract(ci.GetQuotedMessage())
 	m.QuotedText, m.QuotedMedia, m.QuotedFilename = e.Text, e.MediaType, e.Filename
+	m.QuotedText = w.mentionNames(ctx, m.QuotedText, contextInfo(ci.GetQuotedMessage()).GetMentionedJID())
 	if p, err := types.ParseJID(ci.GetParticipant()); err == nil && !p.IsEmpty() {
 		from := w.canonical(ctx, p, types.EmptyJID)
 		if w.cli.Store.ID != nil && from.User == w.cli.Store.ID.User {
@@ -756,6 +766,64 @@ func (w *WA) quote(ctx context.Context, m *Message) {
 			m.QuotedSender = w.senderName(ctx, from, "", false)
 		}
 	}
+}
+
+// mentions shows "@Name" where WhatsApp put "@<number>" for each person the
+// message mentions. Group mentions carry the LID, which means nothing to a
+// reader. Done when the message goes to the editor, not when it is stored, so
+// names that arrive later still apply.
+func (w *WA) mentions(ctx context.Context, m *Message) {
+	m.Text = w.mentionNames(ctx, m.Text, mentioned(m.raw))
+}
+
+// mentioned returns the JIDs a stored message mentions.
+func mentioned(raw []byte) []string {
+	var pm waE2E.Message
+	if raw == nil || proto.Unmarshal(raw, &pm) != nil {
+		return nil
+	}
+	return contextInfo(&pm).GetMentionedJID()
+}
+
+func (w *WA) mentionNames(ctx context.Context, text string, jids []string) string {
+	for _, s := range jids {
+		j, err := types.ParseJID(s)
+		if err != nil || j.User == "" {
+			continue
+		}
+		// Names are chosen by their owners; a line break in one would put a
+		// line in the message that the sender never wrote.
+		name := strings.Join(strings.Fields(w.mentionName(ctx, j)), " ")
+		if name == "" {
+			continue
+		}
+		// \b so the user part of one JID never matches inside a longer one.
+		re := regexp.MustCompile("@" + regexp.QuoteMeta(j.User) + `\b`)
+		text = re.ReplaceAllLiteralString(text, "@"+name)
+	}
+	return text
+}
+
+// mentionName is the contact name, then the phone number when the LID maps
+// to one, or "" to leave the mention as it is.
+func (w *WA) mentionName(ctx context.Context, j types.JID) string {
+	j = j.ToNonAD()
+	if st := w.cli.Store; (st.ID != nil && j.User == st.ID.User) || (!st.LID.IsEmpty() && j.User == st.LID.User) {
+		return "me"
+	}
+	pn := w.canonical(ctx, j, types.EmptyJID)
+	for _, c := range []types.JID{pn, j} {
+		if n, ok := w.names.Load(c.String()); ok {
+			return n.(string)
+		}
+		if n := w.contactName(ctx, c); n != "" {
+			return n
+		}
+	}
+	if pn.Server == types.DefaultUserServer {
+		return "+" + pn.User
+	}
+	return ""
 }
 
 // React puts emoji on a message, or takes our reaction back with "", and
@@ -1013,6 +1081,7 @@ func (w *WA) ListMessages(jid string, limit int, before int64) ([]Message, error
 		}
 		w.decorate(&msgs[i])
 		w.quote(context.Background(), &msgs[i])
+		w.mentions(context.Background(), &msgs[i])
 		kept = append(kept, msgs[i])
 	}
 	w.attachReactions(jid, kept)
@@ -1553,6 +1622,38 @@ func joinNames(names []string) string {
 		return names[0]
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " & " + names[len(names)-1]
+}
+
+// GroupMembers lists who can be mentioned in a group: everyone but us, by
+// name. The JID is the one the group addresses them by, which is what a
+// mention has to carry.
+func (w *WA) GroupMembers(ctx context.Context, chatJID string) ([]map[string]string, error) {
+	jid, err := types.ParseJID(chatJID)
+	if err != nil {
+		return nil, fmt.Errorf("bad jid: %w", err)
+	}
+	if jid.Server != types.GroupServer {
+		return nil, errors.New("not a group")
+	}
+	g, err := w.groupInfo(ctx, jid)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]string{}
+	for _, p := range g.Members {
+		if w.isMe(p) {
+			continue
+		}
+		// The name goes into the compose text when picked; names are chosen
+		// by their owners, and a line break would split the message.
+		name := strings.Join(strings.Fields(w.participantName(ctx, p)), " ")
+		if name == "" {
+			name = p.JID.User
+		}
+		out = append(out, map[string]string{"jid": p.JID.ToNonAD().String(), "name": name})
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]["name"]) < strings.ToLower(out[j]["name"]) })
+	return out, nil
 }
 
 func (w *WA) isMe(p types.GroupParticipant) bool {

@@ -9,12 +9,13 @@ require("whatsapp").setup({
   list_width = 32,
   unread_count = true,                           -- unread message count in place of the dot, up to 99+
   compose_height = 3,
+  persist_drafts = true,                         -- unsent drafts survive a restart, in <store>/drafts.json
   page_size = 100,                               -- messages per page, K loads more
   notify = true,                                 -- vim.notify for chats you are not viewing
   mark_read_on_view = true,                      -- read receipts for the open chat while the terminal has focus
   default_reaction = "👍",
   layout = "bubbles",                            -- or "lines", L toggles
-  open = "window",                               -- where :WhatsApp opens: the current "window" or a new "tab"
+  open = "tab",                                  -- where :WhatsApp opens: a new "tab" or the current "window"
   bidi = true,                                   -- put right-to-left text in display order
   images = {
     mode = "auto",                               -- "auto", "tag" or "kitty"

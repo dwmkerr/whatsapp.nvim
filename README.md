@@ -48,6 +48,16 @@ Read state, typing and presence follow the phone. `g?` shows every key, or see t
 
 <br clear="left">
 
+### Find
+
+<img src="./docs/find.svg" align="left" width="66%" alt="Searching for a contact with g/, writing to them, and the draft at the top of the list">
+
+`g/` searches your chats and contacts from any pane, filtering the list as you type. Contacts you have no chat with yet show as `new`; `<CR>` opens one and you can start writing.
+
+A chat with an unsent message says `draft` and stays at the top of the list, even after a restart.
+
+<br clear="left">
+
 ### Attachments
 
 <img src="./docs/media.svg" align="left" width="66%" alt="A group chat with a voice note and the keys for attachments">
@@ -84,7 +94,6 @@ Videos show the thumbnail the phone embeds, with the duration under it, in the s
 - While a chat is open and the terminal has focus, contacts see you as online and you see them typing, as on the phone.
 - WhatsApp switches like a single buffer: open a file from any pane and it takes the whole view, then `<C-^>` or `:b WhatsApp` brings it back as you left it.
 - Reactions show on their message and update live; `r` reacts, shows who reacted, and takes yours back.
-- Each chat keeps its unsent draft and reply target until Neovim exits.
 - Hebrew, Arabic and other right-to-left text reads right to left, and you can search it. See [Configuration](./docs/configuration.md#right-to-left-text).
 
 ## Configuration
@@ -105,21 +114,15 @@ Plug 'dwmkerr/whatsapp.nvim', { 'rtp': 'dist', 'do': 'make build' }
 {
   "dwmkerr/whatsapp.nvim",
   build = "make build",
-  config = function()
-    vim.opt.rtp:append(vim.fn.stdpath("data") .. "/lazy/whatsapp.nvim/dist")
+  config = function(plugin)
+    -- lazy.nvim only sources plugin/ from the repository root, so source
+    -- the one in dist/ that defines :WhatsApp.
+    vim.opt.rtp:append(plugin.dir .. "/dist")
+    vim.cmd.source(plugin.dir .. "/dist/plugin/whatsapp.lua")
     require("whatsapp").setup()
   end,
 }
 ```
-
-## Contributing
-
-Please feel free to share updates. If possible, also update the original instructions in [`whatsapp.nvim.sh`](./whatsapp.nvim.sh).
-
-There are open issues for ideas I've not got around to, here are some suggestions:
-
-- [#6](https://github.com/dwmkerr/whatsapp.nvim/issues/6) transcribe voice notes locally
-- [#7](https://github.com/dwmkerr/whatsapp.nvim/issues/7) configurable opener per media type
 
 ## Building from source
 
@@ -153,3 +156,11 @@ make -C ~/repos/whatsapp.nvim/dist build && nvim +WhatsApp
 This is built on the unofficial client [whatsmeow](https://github.com/tulir/whatsmeow). As that repository notes, using it may violate the WhatsApp terms of service. The plugin comes with no warranty.
 
 [^1]: Downloads stream to a temporary file and are verified before entering the cache, each attachment is limited to 25 MiB, file extensions come from a short list of recognised MIME types (anything else becomes `.bin`), and nothing is ever opened without a confirmation prompt.
+
+## Contributing
+
+Thank you to everyone who has contributed:
+
+<a href="https://github.com/dwmkerr/whatsapp.nvim/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=dwmkerr/whatsapp.nvim" alt="Avatars of the people who have contributed to whatsapp.nvim">
+</a>
