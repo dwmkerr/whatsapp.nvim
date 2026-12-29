@@ -132,6 +132,59 @@ return function()
   end
   check(efoot ~= nil, "bubble marks an edited message beside its time")
 
+  -- Right-to-left text is put in display order, one wrapped line at a time.
+  local bidi = require("whatsapp.bidi")
+  check(bidi.visual("שלום עולם") == "םלוע םולש", "a Hebrew line reads right to left: " .. bidi.visual("שלום עולם"))
+  check(bidi.visual("שלום world") == "world םולש" and bidi.visual("שלום world", "L") == "םולש world",
+    "English inside Hebrew keeps its order, placed by the paragraph's direction")
+  check(bidi.visual("פגישה ב-10:30 מחר") == "רחמ 10:30-ב השיגפ", "numbers and times keep their order: " .. bidi.visual("פגישה ב-10:30 מחר"))
+  check(bidi.visual("מחיר: 1,000 ₪") == "₪ 1,000 :ריחמ", "separators inside a number stay with it")
+  check(bidi.visual("אמר (כן)") == "(ןכ) רמא", "brackets are mirrored in right-to-left runs: " .. bidi.visual("אמר (כן)"))
+  check(bidi.visual("שָׁלוֹם") == "ם" .. "וֹ" .. "ל" .. "שָׁ", "niqqud stays on its letter")
+  check(bidi.visual("תודה 👍🏽") == "👍🏽 הדות", "an emoji with a skin tone stays whole")
+  check(bidi.visual("مرحبا ١٢٣") == "١٢٣ ابحرم", "Arabic and Arabic-Indic digits")
+  check(bidi.visual("שלום\u{200f}!") == "!םולש", "RLM places punctuation and is not drawn")
+  check(bidi.visual("שלום \u{202e}abc") == "abc םולש", "overrides are dropped, not honoured")
+  check(bidi.visual("hello world") == "hello world", "left-to-right text is left alone")
+  check(bidi.direction("  12 שלום hi") == "R" and bidi.direction("hi שלום") == "L" and bidi.direction("12 !") == nil,
+    "direction comes from the first strong letter")
+  check(bidi.search_pattern("שלום עולם", "/") == "\\Vםלוע םולש", "a Hebrew search becomes the text as drawn")
+  check(bidi.search_pattern("a/ב", "/") == "\\Vב\\/a\\|a\\/ב", "a mixed search tries both directions, delimiter escaped: "
+    .. bidi.search_pattern("a/ב", "/"))
+  check(bidi.search_pattern("hello", "/") == "hello", "a left-to-right search is left alone")
+
+  local heb = { id = "h1", chat_jid = "d", sender = "x", sender_name = "דנה לוי", text = "שלום עולם", ts = 1760400000, from_me = false }
+  local hlines = format.bubbles({ heb }, false, 40)
+  local hjoined = table.concat(hlines, "\n")
+  check(hjoined:find("╭─ יול הנד ", 1, true) ~= nil, "a Hebrew sender name reads right to left")
+  check(vim.iter(hlines):any(function(l) return l:match("│ +םלוע םולש │$") ~= nil end),
+    "a Hebrew message sits flush right in its bubble: " .. hjoined)
+  local hpic = { id = "h2", chat_jid = "d", sender = "x", sender_name = "Dana", text = "תמונה יפה", ts = 1760400000,
+    from_me = false, media_type = "image", filename = "image.jpg", quoted_id = "h1", quoted_sender = "Dana", quoted_text = "שלום עולם" }
+  local plines, _, pspans = format.bubbles({ hpic }, false, 40)
+  local prow = vim.iter(ipairs(plines)):find(function(_, l) return l:find("[image", 1, true) end)
+  check(prow and plines[prow]:match("^│ %[image ⇣%] +הפי הנומת │$") ~= nil,
+    "the media tag stays left to right before a Hebrew caption: " .. tostring(prow and plines[prow]))
+  check(vim.iter(pspans):any(function(s) return s[1] == prow - 1 and s[4] == "WhatsAppMedia"
+    and plines[prow]:sub(s[2] + 1, s[3]) == "[image ⇣]" end), "the tag keeps its highlight")
+  check(table.concat(plines, "\n"):find("↳ Dana · םלוע םולש", 1, true) ~= nil, "a Hebrew quote reads right to left")
+  hpic.quoted_sender = "דנה"
+  check(table.concat(format.bubbles({ hpic }, false, 40), "\n"):find("↳ הנד · םלוע םולש", 1, true) ~= nil,
+    "a Hebrew name in a quote stays before the snippet")
+  check(format.chat_list({ { jid = "d", name = "דנה לוי", last_ts = 0, unread = 0 } }, 20)[1]:find("יול הנד", 1, true) ~= nil,
+    "a Hebrew chat name reads right to left in the list")
+  local long_heb = { id = "h3", chat_jid = "d", sender = "x", sender_name = "Dana",
+    text = "אחת שתיים שלוש ארבע חמש שש שבע", ts = 1760400000, from_me = false }
+  local llines = format.conversation({ long_heb }, false, 30)
+  check(#llines >= 3 and llines[2]:match("Dana: .*תחא$") ~= nil and vim.iter(llines):all(function(l) return vim.fn.strdisplaywidth(l) <= 30 end),
+    "the lines layout wraps a Hebrew paragraph before reordering, first words on the right: " .. table.concat(llines, " | "))
+  check(llines[3]:match("^ +%S") ~= nil and #llines[3]:match("^ +") >= #"12:00 Dana: ",
+    "wrapped Hebrew lines hang under the text, not the name")
+  bidi.enabled = false
+  check(table.concat(format.bubbles({ heb }, false, 40), "\n"):find("│ שלום עולם ", 1, true) ~= nil,
+    "with bidi off, text is left in logical order for a terminal that reorders it")
+  bidi.enabled = true
+
   -- Now the real UI against the fake bridge.
   local wa = require("whatsapp")
   wa.setup({ bin = root .. "/test/fake-bridge.sh", store = vim.fn.tempname(), notify = false, layout = "lines" })
@@ -528,6 +581,48 @@ return function()
   check(table.concat(tag_line, "\n"):find("[voice 0:03 ⇣]", 1, true) ~= nil, "undownloaded media shows ⇣")
   check(table.concat(tag_line, "\n"):find("[image ✓]", 1, true) ~= nil, "cached media shows ✓")
 
+  -- Right-to-left text in the panes: a search typed in logical order finds
+  -- the reordered text, Y copies the message as written, and a Hebrew
+  -- draft is written right to left.
+  table.insert(msgs, { id = "rtl1", chat_jid = "111@s.whatsapp.net", sender = "111@s.whatsapp.net",
+    sender_name = "Alice", text = "נתראה מחר ב-10", ts = 1760400600, from_me = false })
+  chat.render()
+  local rtl_row = #vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false)
+  check(vim.api.nvim_buf_get_lines(S.bufs.chat, rtl_row - 1, rtl_row, false)[1]:find("10-ב רחמ הארתנ", 1, true) ~= nil,
+    "the chat pane draws Hebrew right to left")
+  vim.api.nvim_set_current_win(S.wins.chat)
+  vim.cmd("normal! gg")
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("/מחר ב<CR>", true, false, true), "xt", false)
+  check(vim.api.nvim_win_get_cursor(S.wins.chat)[1] == rtl_row, "/ finds Hebrew typed in logical order: "
+    .. vim.inspect(vim.api.nvim_win_get_cursor(S.wins.chat)) .. " " .. vim.fn.getreg("/"))
+  vim.cmd("normal! gg")
+  vim.cmd("normal! n")
+  check(vim.api.nvim_win_get_cursor(S.wins.chat)[1] == rtl_row, "n repeats the Hebrew search")
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(":let g:wa_typed = 'נועה'<CR>", true, false, true), "xt", false)
+  check(vim.g.wa_typed == "נועה", "an Ex command with Hebrew runs as typed, not as a search: " .. tostring(vim.g.wa_typed))
+  vim.fn.setreg('"', "")
+  vim.api.nvim_feedkeys("Y", "x", false)
+  check(vim.fn.getreg('"') == "נתראה מחר ב-10", "Y copies the message under the cursor as written: " .. vim.fn.getreg('"'))
+  wa.ensure_compose()
+  vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "שלום" })
+  vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.bufs.compose })
+  check(vim.wo[S.wins.compose].rightleft, "a draft that starts in Hebrew is written right to left")
+  vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "hi שלום" })
+  vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.bufs.compose })
+  check(not vim.wo[S.wins.compose].rightleft, "a draft that starts in English stays left to right")
+  vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "שלום" })
+  require("whatsapp.ui.compose").clear()
+  check(not vim.wo[S.wins.compose].rightleft, "clearing the draft returns to left to right")
+  local saved_name = S.chat_by_jid["111@s.whatsapp.net"].name
+  S.chat_by_jid["111@s.whatsapp.net"].name = "נועה שחר"
+  chat.render()
+  local heb_bar = vim.api.nvim_eval_statusline(vim.wo[S.wins.chat].winbar, { winid = S.wins.chat, maxwidth = 1000 }).str
+  check(heb_bar:find("רחש העונ  +111", 1, true) ~= nil, "the winbar draws a Hebrew name right to left and the number apart: " .. heb_bar)
+  S.chat_by_jid["111@s.whatsapp.net"].name = saved_name
+  table.remove(msgs)
+  vim.fn.setreg("/", "")
+  chat.render()
+
   -- Inline images: pure helpers first, then the kitty pipeline end to end
   -- against a two-pixel BMP, then tag mode leaves nothing behind.
   local images = require("whatsapp.ui.images")
@@ -858,6 +953,119 @@ return function()
     "returning to the tab refreshes the list")
   vim.api.nvim_set_current_tabpage(other_tab)
   vim.cmd("tabclose")
+
+  -- The panes switch like one buffer: a file opened in any of them takes
+  -- the whole view, and going back to the WhatsApp buffer rebuilds it.
+  wa.close()
+  vim.cmd("silent! only")
+  vim.o.columns = 160
+  local file, file2 = vim.fn.tempname(), vim.fn.tempname()
+  vim.fn.writefile({ "one", "two" }, file)
+  vim.fn.writefile({ "three" }, file2)
+  vim.cmd("edit " .. file)
+  vim.cmd("setlocal number nowrap")
+  vim.cmd("rightbelow vsplit " .. file2)
+  local side = vim.api.nvim_get_current_win()
+  vim.cmd("wincmd p")
+  local tabs, side_width = #vim.api.nvim_list_tabpages(), vim.api.nvim_win_get_width(side)
+  local function settle() vim.wait(60, function() return false end) end
+  local function keys_in(k)
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(k, true, false, true), "xt", false)
+    settle()
+  end
+  local function pane_count() return #vim.api.nvim_tabpage_list_wins(0) end
+  wa.open()
+  check(#vim.api.nvim_list_tabpages() == tabs and S.visible(), ":WhatsApp opens in the current window, not a tab")
+  wa.open_chat("111@s.whatsapp.net")
+  check(wait_for(function() return S.messages["111@s.whatsapp.net"] ~= nil end), "a chat opens in the window layout")
+  settle()
+  check(pane_count() == 4 and vim.api.nvim_win_get_width(side) == side_width, "the panes leave other splits alone")
+  check(vim.bo[S.bufs.chat].buflisted and vim.bo[S.bufs.chat].buftype ~= "nofile" and not vim.bo[S.bufs.chat].modified,
+    "buffer pickers can list the view, and it never counts as unsaved")
+  local long = S.messages["111@s.whatsapp.net"]
+  for i = 1, 60 do
+    long[#long + 1] = { id = "fill" .. i, chat_jid = "111@s.whatsapp.net", sender = "x", sender_name = "Alice",
+      text = "line " .. i, ts = 1760401000 + i, from_me = false }
+  end
+  require("whatsapp.ui.chat").render()
+  vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "half a draft" })
+  for _, pane in ipairs({ "list", "chat", "compose" }) do
+    vim.api.nvim_win_call(S.wins.chat, function() vim.fn.winrestview({ lnum = 12, topline = 8, col = 0 }) end)
+    vim.api.nvim_set_current_win(S.wins[pane])
+    vim.cmd("buffer " .. vim.fn.bufnr(file))
+    settle()
+    local w = vim.api.nvim_get_current_win()
+    check(pane_count() == 2 and vim.api.nvim_buf_get_name(0) == file and not S.layout_valid(),
+      "a file opened in the " .. pane .. " pane takes the whole view")
+    check(vim.api.nvim_win_get_width(w) + 1 + side_width == vim.o.columns and vim.api.nvim_win_get_width(side) == side_width,
+      "it gets the view's full width from the " .. pane .. " pane")
+    check(vim.wo[w].winbar == "" and not vim.wo[w].rightleft and not vim.wo[w].winfixwidth and not vim.wo[w].winfixheight,
+      "no pane option leaks into the file from the " .. pane .. " pane")
+    check(S.available == false, "switching away goes offline")
+    keys_in("<C-^>")
+    check(S.visible() and pane_count() == 4 and vim.api.nvim_get_current_win() == S.wins[pane],
+      "<C-^> brings the view back with focus in the " .. pane .. " pane")
+    local v = vim.api.nvim_win_call(S.wins.chat, vim.fn.winsaveview)
+    check(v.lnum == 12 and v.topline == 8, "the conversation keeps its scroll position: " .. v.lnum .. "/" .. v.topline)
+    check(compose_ui.text() == "half a draft", "the draft is still there")
+    keys_in("<C-^>")
+    check(not S.layout_valid() and vim.api.nvim_buf_get_name(0) == file, "<C-^> in the " .. pane .. " pane goes to the file")
+    vim.cmd("buffer WhatsApp")
+    settle()
+    check(S.visible() and pane_count() == 4, ":b WhatsApp brings the view back")
+  end
+  vim.cmd("edit " .. file2)
+  settle()
+  check(not S.layout_valid() and pane_count() == 2, "a file already shown elsewhere also takes the view")
+  vim.cmd("buffer WhatsApp")
+  settle()
+  -- A float over a pane, and a split of one, leave the view in place.
+  local float = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true,
+    { relative = "editor", row = 1, col = 1, width = 10, height = 2 })
+  settle()
+  check(S.visible() and S.win_valid("list") and S.win_valid("compose"), "a float does not disturb the view")
+  vim.api.nvim_win_close(float, true)
+  vim.api.nvim_set_current_win(S.wins.chat)
+  local chat_win = S.wins.chat
+  vim.cmd("split")
+  vim.cmd("wincmd p")
+  vim.cmd("wincmd p")
+  settle()
+  check(S.wins.chat == chat_win and S.visible(), "splitting the chat pane does not move the view")
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.w[w].whatsapp_split then vim.api.nvim_win_close(w, true) end
+  end
+  -- Opening the buffer in another window moves the view there.
+  vim.api.nvim_set_current_win(side)
+  vim.cmd("buffer WhatsApp")
+  settle()
+  check(S.visible() and S.wins.chat == side and #vim.fn.win_findbuf(S.bufs.chat) == 1, "the view moves to the window that asks for it")
+  -- :bdelete closes the view; the next open starts from a fresh buffer.
+  vim.api.nvim_set_current_win(S.wins.chat)
+  vim.cmd("bdelete")
+  settle()
+  check(not S.layout_valid() and pane_count() == 1, ":bdelete closes every pane: " .. pane_count())
+  wa.open()
+  settle()
+  check(S.visible(), "it opens again after :bdelete")
+  vim.api.nvim_set_current_win(S.wins.chat)
+  check(vim.fn.maparg("R", "n", false, true).buffer == 1, "with its keys")
+  vim.cmd("quit")
+  settle()
+  check(not S.layout_valid() and pane_count() == 1 and vim.bo.filetype ~= "whatsapp-chats",
+    ":q in the chat pane closes the view and keeps Neovim open")
+  vim.cmd("edit " .. file)
+  wa.open()
+  wa.close()
+  check(pane_count() == 1 and vim.api.nvim_buf_get_name(0) == file and not vim.bo[S.bufs.chat].buflisted
+    and vim.wo.number and not vim.wo.wrap, "closing returns to the file with its own window options")
+  S.opts.open = "tab"
+  wa.open()
+  check(#vim.api.nvim_list_tabpages() == tabs + 1, 'open = "tab" opens a tab')
+  wa.close()
+  check(#vim.api.nvim_list_tabpages() == tabs and vim.api.nvim_buf_get_name(0) == file, "and closing closes it")
+  S.opts.open = "window"
+  wa.open()
 
   -- logout closes the view, forgets the session and stops the bridge.
   wa.logout()

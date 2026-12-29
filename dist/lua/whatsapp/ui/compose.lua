@@ -1,6 +1,7 @@
 local S = require("whatsapp.state")
 local format = require("whatsapp.format")
 local text = require("whatsapp.text")
+local bidi = require("whatsapp.bidi")
 
 local M = {}
 
@@ -37,6 +38,10 @@ function M.ensure_buf(jid)
       wa.send_compose(jid)
     end,
   })
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP", "BufWinEnter" }, {
+    buffer = buf,
+    callback = M.update_direction,
+  })
   vim.keymap.set("n", "q", wa.cancel_reply, { buffer = buf, silent = true, desc = "Cancel reply" })
   vim.keymap.set("n", "g?", wa.toggle_help, { buffer = buf, silent = true, desc = "All keys" })
   vim.keymap.set("n", "<Tab>", function() wa.focus_next(1) end, { buffer = buf, silent = true, desc = "Next pane" })
@@ -49,6 +54,25 @@ function M.ensure_buf(jid)
   vim.keymap.set("n", "]m", function() wa.next_media(1) end, { buffer = buf, silent = true, desc = "Next media" })
   vim.keymap.set("n", "[m", function() wa.next_media(-1) end, { buffer = buf, silent = true, desc = "Previous media" })
   return buf
+end
+
+-- A draft that starts in Hebrew or Arabic is written right to left, as the
+-- phone does, with Vim's own 'rightleft'. Vim mirrors the whole line, so
+-- English words and numbers inside such a draft show reversed while
+-- typing; the message is stored and sent in logical order either way.
+function M.update_direction()
+  if not S.win_valid("compose") then
+    return
+  end
+  local win = S.wins.compose
+  local buf = vim.api.nvim_win_get_buf(win)
+  local rtl = false
+  if bidi.enabled then
+    rtl = bidi.direction(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")) == "R"
+  end
+  if vim.wo[win].rightleft ~= rtl then
+    S.set_win_opt("compose", "rightleft", rtl)
+  end
 end
 
 function M.text(jid)
@@ -64,6 +88,7 @@ function M.clear(jid)
   local buf = M.ensure_buf(jid)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
   vim.bo[buf].modified = false
+  M.update_direction()
 end
 
 -- Cut s to at most width display cells, marking the cut with an ellipsis.
@@ -96,14 +121,8 @@ function M.update_winbar()
   local draft = M.draft()
   local reply = draft and draft.reply_to
   local keys = { { ":w", "send" }, { "g?", "help" } }
-  local left
   if reply then
     table.insert(keys, 1, { "q", "cancel" })
-    local who, snippet = format.quote_parts(reply.from_me and "me" or reply.sender_name,
-      reply.text, reply.media_type, reply.filename)
-    left = "↳ " .. (who or "") .. ((who and snippet) and ": " or "") .. (snippet or "")
-  else
-    left = "→ " .. (S.current and recipient(S.current) or "nobody")
   end
   local right, plain = {}, {}
   for _, k in ipairs(keys) do
@@ -111,8 +130,19 @@ function M.update_winbar()
     plain[#plain + 1] = k[1] .. " " .. k[2]
   end
   local room = vim.api.nvim_win_get_width(S.wins.compose) - vim.fn.strdisplaywidth(table.concat(plain, "  ")) - 4
-  left = clip(text.single_line(left), room)
-  vim.wo[S.wins.compose].winbar = " " .. S.bar_text(left) .. "%=" .. table.concat(right, "  ") .. "%* "
+  -- The last part is cut to fit in logical order, so the end of the text
+  -- is what goes, then each part is put in display order on its own.
+  local head, tail
+  if reply then
+    local who, snippet = format.quote_parts(reply.from_me and "me" or reply.sender_name,
+      reply.text, reply.media_type, reply.filename)
+    head = "↳ " .. (who and (bidi.visual(text.single_line(who)) .. (snippet and ": " or "")) or "")
+    tail = snippet or ""
+  else
+    head, tail = "→ ", S.current and recipient(S.current) or "nobody"
+  end
+  local left = head .. bidi.visual(clip(text.single_line(tail), room - vim.fn.strdisplaywidth(head)))
+  S.set_win_opt("compose", "winbar", " " .. S.bar_text(left) .. "%=" .. table.concat(right, "  ") .. "%* ")
 end
 
 return M

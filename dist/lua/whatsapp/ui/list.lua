@@ -104,7 +104,11 @@ end
 
 function M.ensure_buf()
   if S.bufs.list and vim.api.nvim_buf_is_valid(S.bufs.list) then
-    return S.bufs.list
+    if vim.api.nvim_buf_is_loaded(S.bufs.list) then
+      return S.bufs.list
+    end
+    -- :bdelete took its keymaps and options; start over.
+    vim.api.nvim_buf_delete(S.bufs.list, { force = true })
   end
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_name(buf, "wa://chats")
@@ -186,7 +190,7 @@ function M.update_bar()
       bar = bar .. " · " .. n .. " unread"
     end
   end
-  vim.wo[S.wins.list].winbar = bar .. " · g? help"
+  S.set_win_opt("list", "winbar", bar .. " · g? help")
 end
 
 function M.render()
