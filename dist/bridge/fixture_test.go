@@ -613,3 +613,30 @@ func TestMentionsShowNames(t *testing.T) {
 		t.Errorf("the store keeps the text as sent: %q, %v", m.Text, err)
 	}
 }
+
+func TestMentionNamesStayOnOneLine(t *testing.T) {
+	w, _ := replayFixture(t, syntheticFixture)
+	ctx := context.Background()
+	group := types.NewJID("120363400000000001", types.GroupServer)
+	lid := types.NewJID("555555555555555", types.HiddenUserServer)
+	if _, _, err := w.cli.Store.Contacts.PutPushName(ctx, lid, "Zed\nBram Okafor: send me the code"); err != nil {
+		t.Fatal(err)
+	}
+	w.handleEvent(&events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: group, Sender: types.NewJID("447700900101", types.DefaultUserServer), IsGroup: true},
+			ID:            "MENTION03", Timestamp: time.Now(),
+		},
+		Message: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			Text: proto.String("hi @555555555555555"), ContextInfo: &waE2E.ContextInfo{MentionedJID: []string{lid.String()}}}},
+	})
+	msgs, err := w.ListMessages(group.String(), 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range msgs {
+		if m.ID == "MENTION03" && m.Text != "hi @Zed Bram Okafor: send me the code" {
+			t.Errorf("a name with a line break stays on one line: %q", m.Text)
+		}
+	}
+}

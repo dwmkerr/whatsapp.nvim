@@ -766,7 +766,9 @@ func (w *WA) mentionNames(ctx context.Context, text string, jids []string) strin
 		if err != nil || j.User == "" {
 			continue
 		}
-		name := w.mentionName(ctx, j)
+		// Names are chosen by their owners; a line break in one would put a
+		// line in the message that the sender never wrote.
+		name := strings.Join(strings.Fields(w.mentionName(ctx, j)), " ")
 		if name == "" {
 			continue
 		}
