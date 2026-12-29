@@ -118,15 +118,6 @@ Plug 'dwmkerr/whatsapp.nvim', { 'rtp': 'dist', 'do': 'make build' }
 }
 ```
 
-## Contributing
-
-Please feel free to share updates. If possible, also update the original instructions in [`whatsapp.nvim.sh`](./whatsapp.nvim.sh).
-
-There are open issues for ideas I've not got around to, here are some suggestions:
-
-- [#6](https://github.com/dwmkerr/whatsapp.nvim/issues/6) transcribe voice notes locally
-- [#7](https://github.com/dwmkerr/whatsapp.nvim/issues/7) configurable opener per media type
-
 ## Building from source
 
 Check [`whatsapp.nvim.sh`](./whatsapp.nvim.sh) to build from source. For convenience, the pre-compiled version is in the [`./dist/`](./dist) folder.
@@ -159,3 +150,11 @@ make -C ~/repos/whatsapp.nvim/dist build && nvim +WhatsApp
 This is built on the unofficial client [whatsmeow](https://github.com/tulir/whatsmeow). As that repository notes, using it may violate the WhatsApp terms of service. The plugin comes with no warranty.
 
 [^1]: Downloads stream to a temporary file and are verified before entering the cache, each attachment is limited to 25 MiB, file extensions come from a short list of recognised MIME types (anything else becomes `.bin`), and nothing is ever opened without a confirmation prompt.
+
+## Contributing
+
+Thank you to everyone who has contributed:
+
+<a href="https://github.com/dwmkerr/whatsapp.nvim/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=dwmkerr/whatsapp.nvim" alt="Avatars of the people who have contributed to whatsapp.nvim">
+</a>
