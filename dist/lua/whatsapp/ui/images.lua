@@ -63,12 +63,13 @@ function M.near_view(anchor, top, bot)
 end
 
 -- Cells for a w x h pixel image inside max_cols x max_rows, keeping the
--- aspect. cell_w / cell_h are pixels per cell.
-function M.fit(w, h, max_cols, max_rows, cell_w, cell_h)
+-- aspect. cell_w / cell_h are pixels per cell. grow lets a small picture
+-- fill the box instead of keeping its own size.
+function M.fit(w, h, max_cols, max_rows, cell_w, cell_h, grow)
   if w <= 0 or h <= 0 then
     return 0, 0
   end
-  local cols = math.min(max_cols, math.max(1, math.ceil(w / cell_w)))
+  local cols = grow and max_cols or math.min(max_cols, math.max(1, math.ceil(w / cell_w)))
   local rows = math.max(1, math.ceil(cols * cell_w * h / w / cell_h))
   if rows > max_rows then
     rows = max_rows
@@ -80,12 +81,14 @@ end
 -- WhatsApp's rule: fill the width, let the height follow the aspect up to
 -- a cap, then centre-crop the rest. Returns cols, rows and a source
 -- rectangle {x, y, w, h} in pixels when a crop is needed. Small pictures
--- are not blown up past their own size.
-function M.fit_fill(w, h, cols, max_rows, cell_w, cell_h)
+-- are not blown up past their own size unless grow is set.
+function M.fit_fill(w, h, cols, max_rows, cell_w, cell_h, grow)
   if w <= 0 or h <= 0 then
     return 0, 0
   end
-  cols = math.max(1, math.min(cols, math.ceil(w / cell_w)))
+  if not grow then
+    cols = math.max(1, math.min(cols, math.ceil(w / cell_w)))
+  end
   local rows = math.max(1, math.ceil(cols * cell_w * h / w / cell_h))
   if rows <= max_rows then
     return cols, rows
@@ -383,7 +386,7 @@ local function to_png(src, box_w, box_h, cb)
 end
 
 -- Start preparing an image for the chat; re-render when it is ready.
-local function prepare(src, jid, max_cols, max_rows, no_crop)
+local function prepare(src, jid, max_cols, max_rows, no_crop, grow)
   local entry = { state = "pending", max_cols = max_cols, max_rows = max_rows }
   cache[src] = entry
   local cw, ch = cell_size()
@@ -394,9 +397,9 @@ local function prepare(src, jid, max_cols, max_rows, no_crop)
       return
     end
     if fit then
-      entry.cols, entry.rows = M.fit(w, h, max_cols, max_rows, cw, ch)
+      entry.cols, entry.rows = M.fit(w, h, max_cols, max_rows, cw, ch, grow)
     else
-      entry.cols, entry.rows, entry.crop = M.fit_fill(w, h, max_cols, max_rows, cw, ch)
+      entry.cols, entry.rows, entry.crop = M.fit_fill(w, h, max_cols, max_rows, cw, ch, grow)
     end
     entry.png = png
     next_id = next_id + 1
@@ -454,6 +457,18 @@ local STICKER_COLS, STICKER_ROWS = 16, 8
 -- Media the plugin can draw as a picture.
 function M.drawable(m)
   return m.media_type == "image" or m.media_type == "sticker"
+end
+
+-- A video with the thumbnail the phone embeds in it. The thumbnail stands
+-- in for the video in the bubble, as on the phone, but the video itself is
+-- never fetched for it and is no picture to zoom into.
+function M.poster(m)
+  return m.media_type == "video" and type(m.thumb) == "string" and m.thumb ~= ""
+end
+
+-- Media that gets a picture in the chat.
+function M.shown(m)
+  return M.drawable(m) or M.poster(m)
 end
 
 -- Automatic downloads ------------------------------------------------------
@@ -532,10 +547,14 @@ end
 -- The converted entry for m fitted to max_cols, starting conversion (or a
 -- refit after a resize) when there is none. nil until it is ready.
 local function entry_for(m, max_cols, max_rows)
-  if M.mode() == "tag" or not M.drawable(m) then
+  if M.mode() == "tag" or not M.shown(m) then
     return nil
   end
-  if m.path then
+  local poster = M.poster(m)
+  if poster then
+    -- The bridge writes the thumbnail before listing the message, so
+    -- there is nothing to ask for.
+  elseif m.path then
     paths[m.id] = m.path
   elseif paths[m.id] then
     m.path = paths[m.id]
@@ -566,10 +585,13 @@ local function entry_for(m, max_cols, max_rows)
     -- is about the size of a short message, never a photo.
     max_cols, max_rows = math.min(max_cols, STICKER_COLS), math.min(max_rows, STICKER_ROWS)
   end
-  local entry = cache[m.path]
+  local src = poster and m.thumb or m.path
+  local entry = cache[src]
   if not entry or (entry.state ~= "pending" and (entry.max_cols ~= max_cols or entry.max_rows ~= max_rows)) then
-    -- A sticker is a cut-out shape; cropping would cut it.
-    prepare(m.path, m.chat_jid, max_cols, max_rows, sticker)
+    -- A sticker is a cut-out shape; cropping would cut it. A thumbnail is
+    -- a hundred or so pixels wide; the phone stretches it to the bubble,
+    -- and so does this, rather than show a postage stamp.
+    prepare(src, m.chat_jid, max_cols, max_rows, sticker, poster)
     return nil
   end
   return entry.state == "ready" and entry or nil
@@ -584,6 +606,19 @@ function M.size(m, max_cols, max_rows)
   return nil
 end
 
+-- The line under a video's thumbnail: the play mark and duration the
+-- phone lays over the frame. A GIF loops, so it has no duration to show.
+function M.poster_caption(m)
+  if not M.poster(m) or m.gif then
+    return nil
+  end
+  local caption = "▶"
+  if m.seconds and m.seconds > 0 then
+    caption = caption .. " " .. require("whatsapp.format").duration(m.seconds)
+  end
+  return caption
+end
+
 -- Hang the picture for message m as virtual lines. `box` frames it inside
 -- a bubble: rows get the bubble's side borders and padding and sit above
 -- the footer row (anchor); without it rows hang below anchor at indent.
@@ -594,6 +629,7 @@ function M.place(buf, anchor, indent, m, max_cols, max_rows, box)
   end
   hung[#hung + 1] = { entry = entry, anchor = anchor }
   local rows = M.placeholder_lines(entry.id, entry.cols, entry.rows, indent)
+  local caption = M.poster_caption(m)
   if box then
     local pad = string.rep(" ", math.max(0, box.inner - entry.cols))
     -- The margin stays unfilled so the picture rows match the bubble's
@@ -601,6 +637,14 @@ function M.place(buf, anchor, indent, m, max_cols, max_rows, box)
     for i, r in ipairs(rows) do
       rows[i] = { { indent }, { "│ ", box.hl }, r[2], { pad .. " │", box.hl } }
     end
+    if caption then
+      local fill = string.rep(" ", math.max(0, box.inner - vim.fn.strdisplaywidth(caption)))
+      -- Both groups, so an own bubble's fill runs under the time as it does
+      -- under the footer's.
+      rows[#rows + 1] = { { indent }, { "│ ", box.hl }, { caption, { box.hl, "WhatsAppTime" } }, { fill .. " │", box.hl } }
+    end
+  elseif caption then
+    rows[#rows + 1] = { { indent }, { caption, "WhatsAppTime" } }
   end
   vim.api.nvim_buf_set_extmark(buf, ns, anchor - 1, 0, { virt_lines = rows, virt_lines_above = box ~= nil })
   placed[#placed + 1] = entry.id .. "@" .. anchor
