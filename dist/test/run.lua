@@ -432,7 +432,8 @@ return function()
       end
     end
     check(first_chat():find("Alice", 1, true) ~= nil and first_chat():find("draft", 1, true) == nil, "the chat drops its draft marker once sent: " .. vim.inspect(list_lines()))
-    compose_ui.draft("222@g.us").text = "half written"
+    compose_ui.draft("222@g.us").text = "half written @Ada"
+    compose_ui.draft("222@g.us").mentions = { ["@Ada"] = "111@s.whatsapp.net" }
     compose_ui.draft("222@g.us").ts = os.time() - 60
     list.render()
     check(first_chat():find("Climbing", 1, true) ~= nil and first_chat():match(" draft$") ~= nil, "a chat with a draft moves to the top and says draft: " .. first_chat())
@@ -443,12 +444,13 @@ return function()
     compose_ui.save()
     local path = S.opts.store .. "/drafts.json"
     local saved = vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
-    check(saved["222@g.us"].text == "half written" and saved["111@s.whatsapp.net"].text == "typing to Alice",
+    check(saved["222@g.us"].text == "half written @Ada" and saved["111@s.whatsapp.net"].text == "typing to Alice",
       "drafts are saved beside the store")
     check(vim.uv.fs_stat(path).mode % 512 == 384, "the drafts file is private to the user")
     S.drafts["222@g.us"] = nil
     compose_ui._reload()
-    check(compose_ui.draft_text("222@g.us") == "half written" and S.drafts["222@g.us"].ts ~= nil, "drafts come back after a restart")
+    check(compose_ui.draft_text("222@g.us") == "half written @Ada" and S.drafts["222@g.us"].ts ~= nil, "drafts come back after a restart")
+    check(vim.deep_equal(S.drafts["222@g.us"].mentions, { ["@Ada"] = "111@s.whatsapp.net" }), "a restored draft still knows who it mentions")
     check(vim.api.nvim_buf_get_lines(S.bufs.compose, 0, -1, false)[1] == "typing to Alice", "a draft being typed is not overwritten by the saved copy")
     compose_ui.clear("111@s.whatsapp.net")
     S.drafts["222@g.us"] = nil

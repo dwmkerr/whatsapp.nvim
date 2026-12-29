@@ -113,7 +113,9 @@ function M.save()
   for jid, d in pairs(S.drafts) do
     local t = M.draft_text(jid)
     if t ~= "" then
-      out[jid] = { text = t, ts = d.ts, name = d.name, reply_to = d.reply_to }
+      -- Mentions too: without them a restored "@Name" would go out as plain
+      -- text and the person would not be notified.
+      out[jid] = { text = t, ts = d.ts, name = d.name, reply_to = d.reply_to, mentions = d.mentions }
     end
   end
   if next(out) == nil then
@@ -174,6 +176,14 @@ function M.load()
         draft.ts = tonumber(d.ts) or os.time()
         draft.name = type(d.name) == "string" and d.name or nil
         draft.reply_to = type(d.reply_to) == "table" and d.reply_to or nil
+        if type(d.mentions) == "table" then
+          for word, who in pairs(d.mentions) do
+            if type(word) == "string" and type(who) == "string" then
+              draft.mentions = draft.mentions or {}
+              draft.mentions[word] = who
+            end
+          end
+        end
       end
     end
   end
