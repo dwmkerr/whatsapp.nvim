@@ -127,6 +127,14 @@ There are open issues for ideas I've not got around to, here are some suggestion
 - [#6](https://github.com/dwmkerr/whatsapp.nvim/issues/6) transcribe voice notes locally
 - [#7](https://github.com/dwmkerr/whatsapp.nvim/issues/7) configurable opener per media type
 
+Thank you to everyone who has contributed:
+
+<a href="https://github.com/dwmkerr/whatsapp.nvim/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=dwmkerr/whatsapp.nvim" alt="Avatars of the people who have contributed to whatsapp.nvim">
+</a>
+
+Each release's notes credit the people whose pull requests went into it.
+
 ## Building from source
 
 Check [`whatsapp.nvim.sh`](./whatsapp.nvim.sh) to build from source. For convenience, the pre-compiled version is in the [`./dist/`](./dist) folder.
