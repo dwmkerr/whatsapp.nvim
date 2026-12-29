@@ -1105,6 +1105,9 @@ return function()
   local file, file2 = vim.fn.tempname(), vim.fn.tempname()
   vim.fn.writefile({ "one", "two" }, file)
   vim.fn.writefile({ "three" }, file2)
+  -- Buffers are named by their real path; on macOS the temporary directory
+  -- sits behind a link (/var is /private/var), so compare real paths.
+  file, file2 = vim.uv.fs_realpath(file), vim.uv.fs_realpath(file2)
   vim.cmd("edit " .. file)
   vim.cmd("setlocal number nowrap")
   vim.cmd("rightbelow vsplit " .. file2)
