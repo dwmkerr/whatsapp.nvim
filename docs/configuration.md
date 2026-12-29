@@ -14,6 +14,7 @@ require("whatsapp").setup({
   mark_read_on_view = true,                      -- read receipts for the open chat while the terminal has focus
   default_reaction = "👍",
   layout = "bubbles",                            -- or "lines", L toggles
+  bidi = true,                                   -- put right-to-left text in display order
   images = {
     mode = "auto",                               -- "auto", "tag" or "kitty"
     max_width = 60,                              -- cells
@@ -37,6 +38,19 @@ Pictures work over SSH. Run Neovim and the plugin on the remote machine; the pic
 kitty sends `TERM=xterm-kitty` over SSH, so `auto` finds it. Ghostty and WezTerm identify themselves through variables SSH does not forward; set `images = { mode = "kitty" }` on the remote machine.
 
 tmux must run on the same machine as Neovim. With tmux on your local machine and SSH inside it, the plugin cannot tell tmux is there and pictures stay blank; set `images = { mode = "tag" }` for that setup.
+
+## Right-to-left text
+
+Neovim draws every row left to right, and so do most terminals (Ghostty, kitty, Alacritty, WezTerm by default, tmux), so Hebrew and Arabic would read backwards. With `bidi = true` the plugin puts each line of a message, name and quote in display order itself, with the Unicode bidi algorithm. A paragraph takes its direction from its first letter, as on the phone, and a right-to-left paragraph sits flush right. Explicit direction overrides, embeddings and isolates in a message are dropped rather than honoured, so they cannot disguise its text.
+
+The conversation and the chat list hold the reordered text, so:
+
+- `/` and `?` with right-to-left text search for it as written: the plugin rewrites the search to the text as drawn, as a literal string without regex items, just before it runs. Matches show while you type. `n`, `N` and `*` work as usual.
+- `Y` in the conversation copies the message under the cursor as it was written. A plain yank copies the reordered text.
+
+A draft that starts with a right-to-left letter turns on Vim's `'rightleft'` in the compose pane, and a draft that starts with a left-to-right letter turns it off. Vim mirrors the whole line, so English words and numbers in a Hebrew draft show reversed while you type. The message is sent as written either way.
+
+Some terminals reorder text themselves (Konsole, mlterm, GNOME Terminal and other VTE terminals with bidi turned on). There the plugin's reordering would be undone, so set `bidi = false`, and also `:set termbidi`, so that Neovim leaves Arabic letter shaping to the terminal as well.
 
 ## Read receipts
 

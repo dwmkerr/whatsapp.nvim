@@ -1,5 +1,6 @@
 -- Shared mutable state for the open WhatsApp session. One tab, one chat.
 local text = require("whatsapp.text")
+local bidi = require("whatsapp.bidi")
 local M = {
   opts = nil,
   chats = {},        -- array of chat rows from the bridge, newest first
@@ -101,10 +102,13 @@ function M.chat_title(jid)
   local c = M.chat_by_jid[jid]
   local name = M.chat_name(jid)
   local user = jid:match("^([^@]+)@s%.whatsapp%.net$")
+  -- The name in display order on its own, so a number beside a Hebrew
+  -- name does not join its run.
+  local shown = bidi.visual(name)
   if c and not c.is_group and user and user ~= name then
-    return name .. "  +" .. user
+    return shown .. "  +" .. user
   end
-  return name
+  return shown
 end
 
 function M.layout_valid()

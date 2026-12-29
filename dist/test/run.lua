@@ -132,6 +132,59 @@ return function()
   end
   check(efoot ~= nil, "bubble marks an edited message beside its time")
 
+  -- Right-to-left text is put in display order, one wrapped line at a time.
+  local bidi = require("whatsapp.bidi")
+  check(bidi.visual("שלום עולם") == "םלוע םולש", "a Hebrew line reads right to left: " .. bidi.visual("שלום עולם"))
+  check(bidi.visual("שלום world") == "world םולש" and bidi.visual("שלום world", "L") == "םולש world",
+    "English inside Hebrew keeps its order, placed by the paragraph's direction")
+  check(bidi.visual("פגישה ב-10:30 מחר") == "רחמ 10:30-ב השיגפ", "numbers and times keep their order: " .. bidi.visual("פגישה ב-10:30 מחר"))
+  check(bidi.visual("מחיר: 1,000 ₪") == "₪ 1,000 :ריחמ", "separators inside a number stay with it")
+  check(bidi.visual("אמר (כן)") == "(ןכ) רמא", "brackets are mirrored in right-to-left runs: " .. bidi.visual("אמר (כן)"))
+  check(bidi.visual("שָׁלוֹם") == "ם" .. "וֹ" .. "ל" .. "שָׁ", "niqqud stays on its letter")
+  check(bidi.visual("תודה 👍🏽") == "👍🏽 הדות", "an emoji with a skin tone stays whole")
+  check(bidi.visual("مرحبا ١٢٣") == "١٢٣ ابحرم", "Arabic and Arabic-Indic digits")
+  check(bidi.visual("שלום\u{200f}!") == "!םולש", "RLM places punctuation and is not drawn")
+  check(bidi.visual("שלום \u{202e}abc") == "abc םולש", "overrides are dropped, not honoured")
+  check(bidi.visual("hello world") == "hello world", "left-to-right text is left alone")
+  check(bidi.direction("  12 שלום hi") == "R" and bidi.direction("hi שלום") == "L" and bidi.direction("12 !") == nil,
+    "direction comes from the first strong letter")
+  check(bidi.search_pattern("שלום עולם", "/") == "\\Vםלוע םולש", "a Hebrew search becomes the text as drawn")
+  check(bidi.search_pattern("a/ב", "/") == "\\Vב\\/a\\|a\\/ב", "a mixed search tries both directions, delimiter escaped: "
+    .. bidi.search_pattern("a/ב", "/"))
+  check(bidi.search_pattern("hello", "/") == "hello", "a left-to-right search is left alone")
+
+  local heb = { id = "h1", chat_jid = "d", sender = "x", sender_name = "דנה לוי", text = "שלום עולם", ts = 1760400000, from_me = false }
+  local hlines = format.bubbles({ heb }, false, 40)
+  local hjoined = table.concat(hlines, "\n")
+  check(hjoined:find("╭─ יול הנד ", 1, true) ~= nil, "a Hebrew sender name reads right to left")
+  check(vim.iter(hlines):any(function(l) return l:match("│ +םלוע םולש │$") ~= nil end),
+    "a Hebrew message sits flush right in its bubble: " .. hjoined)
+  local hpic = { id = "h2", chat_jid = "d", sender = "x", sender_name = "Dana", text = "תמונה יפה", ts = 1760400000,
+    from_me = false, media_type = "image", filename = "image.jpg", quoted_id = "h1", quoted_sender = "Dana", quoted_text = "שלום עולם" }
+  local plines, _, pspans = format.bubbles({ hpic }, false, 40)
+  local prow = vim.iter(ipairs(plines)):find(function(_, l) return l:find("[image", 1, true) end)
+  check(prow and plines[prow]:match("^│ %[image ⇣%] +הפי הנומת │$") ~= nil,
+    "the media tag stays left to right before a Hebrew caption: " .. tostring(prow and plines[prow]))
+  check(vim.iter(pspans):any(function(s) return s[1] == prow - 1 and s[4] == "WhatsAppMedia"
+    and plines[prow]:sub(s[2] + 1, s[3]) == "[image ⇣]" end), "the tag keeps its highlight")
+  check(table.concat(plines, "\n"):find("↳ Dana · םלוע םולש", 1, true) ~= nil, "a Hebrew quote reads right to left")
+  hpic.quoted_sender = "דנה"
+  check(table.concat(format.bubbles({ hpic }, false, 40), "\n"):find("↳ הנד · םלוע םולש", 1, true) ~= nil,
+    "a Hebrew name in a quote stays before the snippet")
+  check(format.chat_list({ { jid = "d", name = "דנה לוי", last_ts = 0, unread = 0 } }, 20)[1]:find("יול הנד", 1, true) ~= nil,
+    "a Hebrew chat name reads right to left in the list")
+  local long_heb = { id = "h3", chat_jid = "d", sender = "x", sender_name = "Dana",
+    text = "אחת שתיים שלוש ארבע חמש שש שבע", ts = 1760400000, from_me = false }
+  local llines = format.conversation({ long_heb }, false, 30)
+  check(#llines >= 3 and llines[2]:match("Dana: .*תחא$") ~= nil and vim.iter(llines):all(function(l) return vim.fn.strdisplaywidth(l) <= 30 end),
+    "the lines layout wraps a Hebrew paragraph before reordering, first words on the right: " .. table.concat(llines, " | "))
+  check(llines[3]:match("^ +%S") ~= nil and #llines[3]:match("^ +") >= #"12:00 Dana: ",
+    "wrapped Hebrew lines hang under the text, not the name")
+  bidi.enabled = false
+  check(table.concat(format.bubbles({ heb }, false, 40), "\n"):find("│ שלום עולם ", 1, true) ~= nil,
+    "with bidi off, text is left in logical order for a terminal that reorders it")
+  bidi.enabled = true
+
   -- Now the real UI against the fake bridge.
   local wa = require("whatsapp")
   wa.setup({ bin = root .. "/test/fake-bridge.sh", store = vim.fn.tempname(), notify = false, layout = "lines" })
@@ -527,6 +580,48 @@ return function()
   local tag_line = vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false)
   check(table.concat(tag_line, "\n"):find("[voice 0:03 ⇣]", 1, true) ~= nil, "undownloaded media shows ⇣")
   check(table.concat(tag_line, "\n"):find("[image ✓]", 1, true) ~= nil, "cached media shows ✓")
+
+  -- Right-to-left text in the panes: a search typed in logical order finds
+  -- the reordered text, Y copies the message as written, and a Hebrew
+  -- draft is written right to left.
+  table.insert(msgs, { id = "rtl1", chat_jid = "111@s.whatsapp.net", sender = "111@s.whatsapp.net",
+    sender_name = "Alice", text = "נתראה מחר ב-10", ts = 1760400600, from_me = false })
+  chat.render()
+  local rtl_row = #vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false)
+  check(vim.api.nvim_buf_get_lines(S.bufs.chat, rtl_row - 1, rtl_row, false)[1]:find("10-ב רחמ הארתנ", 1, true) ~= nil,
+    "the chat pane draws Hebrew right to left")
+  vim.api.nvim_set_current_win(S.wins.chat)
+  vim.cmd("normal! gg")
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("/מחר ב<CR>", true, false, true), "xt", false)
+  check(vim.api.nvim_win_get_cursor(S.wins.chat)[1] == rtl_row, "/ finds Hebrew typed in logical order: "
+    .. vim.inspect(vim.api.nvim_win_get_cursor(S.wins.chat)) .. " " .. vim.fn.getreg("/"))
+  vim.cmd("normal! gg")
+  vim.cmd("normal! n")
+  check(vim.api.nvim_win_get_cursor(S.wins.chat)[1] == rtl_row, "n repeats the Hebrew search")
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(":let g:wa_typed = 'נועה'<CR>", true, false, true), "xt", false)
+  check(vim.g.wa_typed == "נועה", "an Ex command with Hebrew runs as typed, not as a search: " .. tostring(vim.g.wa_typed))
+  vim.fn.setreg('"', "")
+  vim.api.nvim_feedkeys("Y", "x", false)
+  check(vim.fn.getreg('"') == "נתראה מחר ב-10", "Y copies the message under the cursor as written: " .. vim.fn.getreg('"'))
+  wa.ensure_compose()
+  vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "שלום" })
+  vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.bufs.compose })
+  check(vim.wo[S.wins.compose].rightleft, "a draft that starts in Hebrew is written right to left")
+  vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "hi שלום" })
+  vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.bufs.compose })
+  check(not vim.wo[S.wins.compose].rightleft, "a draft that starts in English stays left to right")
+  vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "שלום" })
+  require("whatsapp.ui.compose").clear()
+  check(not vim.wo[S.wins.compose].rightleft, "clearing the draft returns to left to right")
+  local saved_name = S.chat_by_jid["111@s.whatsapp.net"].name
+  S.chat_by_jid["111@s.whatsapp.net"].name = "נועה שחר"
+  chat.render()
+  local heb_bar = vim.api.nvim_eval_statusline(vim.wo[S.wins.chat].winbar, { winid = S.wins.chat, maxwidth = 1000 }).str
+  check(heb_bar:find("רחש העונ  +111", 1, true) ~= nil, "the winbar draws a Hebrew name right to left and the number apart: " .. heb_bar)
+  S.chat_by_jid["111@s.whatsapp.net"].name = saved_name
+  table.remove(msgs)
+  vim.fn.setreg("/", "")
+  chat.render()
 
   -- Inline images: pure helpers first, then the kitty pipeline end to end
   -- against a two-pixel BMP, then tag mode leaves nothing behind.
