@@ -38,6 +38,12 @@ return function()
   }, 20, true)
   check(vim.startswith(many[1], "99+ Alice") and vim.fn.strdisplaywidth(many[1]) == 20 and gutter == 3, "chat_list caps counts at 99+: " .. many[1])
   check(vim.startswith(many[2], "  7 Bob") and vim.startswith(many[3], "    Cara"), "chat_list right-aligns counts in one column: " .. vim.inspect(many))
+  local dl, _, _, _, _, dspans = format.chat_list({
+    { jid = "a", name = "Alice", last_ts = 1760400000, unread = 0, draft = true },
+    { jid = "b", name = "Bob", last_ts = 0, unread = 0 },
+  }, 20, true)
+  check(dl[1]:match(" draft$") ~= nil and dl[1]:sub(dspans[1][1] + 1, dspans[1][2]) == "draft" and dspans[2] == nil
+    and vim.fn.strdisplaywidth(dl[1]) == 20, "chat_list says draft where the time goes: " .. dl[1])
   check(many[1]:sub(spans[1][1] + 1, spans[1][2]) == "99+" and many[2]:sub(spans[2][1] + 1, spans[2][2]) == "7"
     and spans[3] == nil, "chat_list returns the span of each count")
 
@@ -413,6 +419,141 @@ return function()
   check(vim.api.nvim_win_get_cursor(S.wins.chat)[1] == vim.api.nvim_buf_line_count(S.bufs.chat),
     "sending scrolls to the sent message even when the view was scrolled up")
 
+  -- Drafts: a chat with unsent text says "draft" and moves to the top of the
+  -- list, the latest edited first, and survives a restart.
+  do
+    local compose_ui = require("whatsapp.ui.compose")
+    local list_lines = function() return vim.api.nvim_buf_get_lines(S.bufs.list, 0, -1, false) end
+    local first_chat = function()
+      for _, l in ipairs(list_lines()) do
+        if l:find("Alice", 1, true) or l:find("Climbing", 1, true) or l:find("Cara", 1, true) then
+          return l
+        end
+      end
+    end
+    check(first_chat():find("Alice", 1, true) ~= nil and first_chat():find("draft", 1, true) == nil, "the chat drops its draft marker once sent: " .. vim.inspect(list_lines()))
+    compose_ui.draft("222@g.us").text = "half written"
+    compose_ui.draft("222@g.us").ts = os.time() - 60
+    list.render()
+    check(first_chat():find("Climbing", 1, true) ~= nil and first_chat():match(" draft$") ~= nil, "a chat with a draft moves to the top and says draft: " .. first_chat())
+    vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "typing to Alice" })
+    vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.bufs.compose })
+    check(wait_for(function() return first_chat():find("Alice", 1, true) ~= nil and first_chat():match(" draft$") ~= nil end, 1000),
+      "typing makes the open chat the latest draft")
+    compose_ui.save()
+    local path = S.opts.store .. "/drafts.json"
+    local saved = vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
+    check(saved["222@g.us"].text == "half written" and saved["111@s.whatsapp.net"].text == "typing to Alice",
+      "drafts are saved beside the store")
+    check(vim.uv.fs_stat(path).mode % 512 == 384, "the drafts file is private to the user")
+    S.drafts["222@g.us"] = nil
+    compose_ui._reload()
+    check(compose_ui.draft_text("222@g.us") == "half written" and S.drafts["222@g.us"].ts ~= nil, "drafts come back after a restart")
+    check(vim.api.nvim_buf_get_lines(S.bufs.compose, 0, -1, false)[1] == "typing to Alice", "a draft being typed is not overwritten by the saved copy")
+    compose_ui.clear("111@s.whatsapp.net")
+    S.drafts["222@g.us"] = nil
+    compose_ui.save()
+    list.render()
+    check(vim.fn.filereadable(path) == 0 and first_chat():find("draft", 1, true) == nil, "no drafts, no file and no marker")
+
+    -- g/: one search over chats and contacts, as the phone's search bar.
+    local items = wa.find_items({
+      { jid = "333@s.whatsapp.net", name = "cara", phone = "333" },
+      { jid = "999@lid", name = "Hidden", phone = "999" },
+      { jid = "444@s.whatsapp.net", name = "", phone = "444" },
+      { jid = "111@s.whatsapp.net", name = "Alice", phone = "111" },
+    }, {
+      { jid = "111@s.whatsapp.net", name = "Alice", is_group = false },
+      { jid = "222@g.us", name = "Climbing", is_group = true, archived = true },
+    })
+    check(#items == 4 and items[1].jid == "111@s.whatsapp.net" and not items[1].new and items[2].jid == "222@g.us"
+      and items[3].name == "+444" and items[3].new and items[4].name == "cara" and items[4].new,
+      "chats come first in list order, then contacts without a chat by name, no lids or duplicates: " .. vim.inspect(items))
+    local only = wa.find_items({ { jid = "333@s.whatsapp.net", name = "Cara", phone = "333" } }, { { jid = "111@s.whatsapp.net", name = "Alice" } }, "CAR")
+    check(#only == 1 and only[1].jid == "333@s.whatsapp.net", "a query matches names without case")
+    check(#wa.find_items({}, { { jid = "111@s.whatsapp.net", name = "Alice" } }, "111") == 1, "a query matches numbers too")
+
+    local real_request = client.request
+    client.request = function(method, params, cb)
+      if method == "contacts.search" then
+        return cb(nil, { { jid = "333@s.whatsapp.net", name = "Cara", phone = "333" } })
+      end
+      return real_request(method, params, cb)
+    end
+    for _, b in ipairs({ S.bufs.list, S.bufs.chat, S.bufs.compose }) do
+      check(vim.fn.maparg("g/", "n", false, true).buffer == 1 or vim.api.nvim_buf_call(b, function()
+        return vim.fn.maparg("g/", "n", false, true).buffer == 1
+      end), "g/ is mapped in every pane")
+    end
+    local function search_buf()
+      return vim.bo[vim.api.nvim_get_current_buf()].filetype == "whatsapp-search" and vim.api.nvim_get_current_buf() or nil
+    end
+    local function type_search(text)
+      vim.api.nvim_buf_set_lines(search_buf(), 0, -1, false, { "Search: " .. text })
+      vim.api.nvim_exec_autocmds("TextChangedI", { buffer = search_buf() })
+    end
+    local function list_rows()
+      local out = list_lines()
+      table.remove(out, 1)
+      return out
+    end
+    vim.api.nvim_set_current_win(S.wins.list)
+    wa.find()
+    check(list.searching() and search_buf() ~= nil, "g/ opens a search prompt over the list")
+    check(wait_for(function()
+      local rows = list_rows()
+      return #rows == 3 and rows[1]:find("Alice", 1, true) and rows[2]:find("Climbing", 1, true)
+        and rows[3]:find("Cara", 1, true) and rows[3]:match(" new$")
+    end, 1000), "the search lists chats, then contacts with no chat marked new: " .. vim.inspect(list_rows()))
+    type_search("CAR")
+    check(#list_rows() == 1 and list_rows()[1]:find("Cara", 1, true), "typing filters the list in place: " .. vim.inspect(list_rows()))
+    list.search_accept()
+    check(wait_for(function() return S.current == "333@s.whatsapp.net" end, 2000) and vim.api.nvim_get_current_win() == S.wins.compose,
+      "<CR> on a contact with no chat opens it with compose focused")
+    check(not list.searching() and list_lines()[1]:find("All", 1, true), "the full list comes back")
+    vim.cmd("stopinsert")
+    check(compose_bar().str:find("→ Cara", 1, true) ~= nil, "the new chat is named before it has any message")
+    check(first_chat():find("Cara", 1, true) == nil, "a new chat with nothing typed is not listed")
+    vim.api.nvim_buf_set_lines(S.bufs.compose, 0, -1, false, { "hello Cara" })
+    vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.bufs.compose })
+    check(wait_for(function() return first_chat():find("Cara", 1, true) ~= nil and first_chat():match(" draft$") ~= nil end, 1000),
+      "once typed in, the new chat sits at the top as a draft")
+    compose_ui.clear("333@s.whatsapp.net")
+    S.drafts["333@s.whatsapp.net"] = nil
+    -- From compose too; moving wraps, and an existing chat opens for reading.
+    vim.api.nvim_set_current_win(S.wins.compose)
+    wa.find()
+    type_search("i")
+    local before = vim.api.nvim_win_get_cursor(S.wins.list)[1]
+    list.search_move(1)
+    check(vim.api.nvim_win_get_cursor(S.wins.list)[1] == before + 1, "<C-n> moves the highlighted result")
+    list.search_move(-1)
+    list.search_accept()
+    check(wait_for(function() return S.current == "111@s.whatsapp.net" end, 2000) and vim.api.nvim_get_current_win() == S.wins.chat,
+      "an existing chat opens in the conversation pane")
+    wa.find()
+    type_search("zzz")
+    check(list_rows()[1]:find("no chats or contacts match", 1, true) ~= nil, "a search with no match says so")
+    list.close_search(true)
+    check(not list.searching() and vim.api.nvim_get_current_win() == S.wins.list and #list_rows() == 2, "<Esc> brings the full list back")
+    vim.cmd("WhatsApp cara")
+    check(wait_for(function() return S.current == "333@s.whatsapp.net" end, 2000), ":WhatsApp <name> opens a single match straight away, contacts included")
+    vim.cmd("stopinsert")
+    S.drafts["333@s.whatsapp.net"] = nil
+    vim.cmd("WhatsApp i")
+    check(wait_for(function() return list.searching() end, 2000) and #list_rows() == 2, ":WhatsApp <name> with several matches opens the search prefilled")
+    list.close_search(true)
+    client.request = real_request
+    -- Later checks hold on to this chat's message list; reopening fetches
+    -- a new one, so put theirs back.
+    local kept = S.messages["111@s.whatsapp.net"]
+    S.messages["111@s.whatsapp.net"] = nil
+    wa.open_chat("111@s.whatsapp.net")
+    wait_for(function() return S.messages["111@s.whatsapp.net"] ~= nil end)
+    S.messages["111@s.whatsapp.net"] = kept
+    require("whatsapp.ui.chat").render()
+  end
+
   -- Media hint sits on the target attachment: under the cursor, else the
   -- newest one. ]m / [m move between attachments.
   local chat = require("whatsapp.ui.chat")
@@ -685,6 +826,52 @@ return function()
     check(#image_marks() == 0, "no inline picture while viewing")
     vim.api.nvim_feedkeys("q", "x", false)
     check(S.view == nil and table.concat(vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false), "\n"):find("hello", 1, true) ~= nil, "q restores the conversation")
+    -- A video draws the thumbnail it carries, stretched to the bubble, with
+    -- the play mark and duration under it; nothing is downloaded for it.
+    local image_m = msgs[#msgs]
+    local thumb = vim.fn.tempname() .. ".bmp"
+    vim.fn.writefile(vim.fn.readblob(fixture), thumb)
+    local video = { id = "vid1", chat_jid = image_m.chat_jid, sender = image_m.sender, sender_name = image_m.sender_name,
+      text = "", ts = image_m.ts, from_me = false, media_type = "video", filename = "video.mp4", seconds = 12, thumb = thumb }
+    msgs[#msgs] = video
+    chat.render()
+    check(wait_for(function()
+      local ms = image_marks()
+      return ms[1] and #ms[1][4].virt_lines > 1
+    end, 5000), "a video with a thumbnail hangs a picture")
+    local vvl = image_marks()[1][4].virt_lines
+    check(vvl[#vvl][2][1] == "▶ 0:12" and vvl[1][2][2]:match("^WhatsAppImage%d+$") ~= nil,
+      "the duration sits under the thumbnail: " .. vim.inspect(vvl[#vvl]))
+    check(vim.fn.strchars(vvl[1][2][1]) / 3 > 2, "a two-pixel thumbnail is stretched past its own size")
+    check(table.concat(vim.api.nvim_buf_get_lines(S.bufs.chat, 0, -1, false), "\n"):find("[video video.mp4 0:12 ⇣]", 1, true) ~= nil,
+      "the tag stays under the thumbnail")
+    check(video.path == nil and not video.cached, "showing the thumbnail fetches nothing")
+    S.opts.layout = "bubbles"
+    chat.render()
+    check(wait_for(function()
+      local ms = image_marks()
+      return ms[1] and ms[1][4].virt_lines_above == true
+    end, 5000), "bubbles layout puts the thumbnail above the footer")
+    local brow = image_marks()[1][4].virt_lines
+    local bfoot = vim.api.nvim_buf_get_lines(S.bufs.chat, image_marks()[1][2], image_marks()[1][2] + 1, false)[1]
+    local bcap = brow[#brow]
+    check(bcap[3][1] == "▶ 0:12" and bcap[2][1] == "│ " and bcap[4][1]:match(" │$") ~= nil,
+      "the duration row carries the bubble's borders")
+    check(vim.fn.strdisplaywidth(bcap[1][1] .. bcap[2][1] .. bcap[3][1] .. bcap[4][1]) == vim.fn.strdisplaywidth(bfoot),
+      "the duration row is as wide as the box")
+    S.opts.layout = "lines"
+    video.gif = true
+    chat.render()
+    check(wait_for(function()
+      local ms = image_marks()
+      return ms[1] ~= nil
+    end, 5000) and image_marks()[1][4].virt_lines[#image_marks()[1][4].virt_lines][2][2]:match("^WhatsAppImage%d+$") ~= nil,
+      "a GIF has no duration under it")
+    check(images.poster_caption({ media_type = "video", thumb = "/x.jpg" }) == "▶"
+      and images.poster_caption({ media_type = "video" }) == nil
+      and images.poster_caption({ media_type = "image", thumb = "/x.jpg", seconds = 3 }) == nil,
+      "poster_caption only for videos with a thumbnail")
+    msgs[#msgs] = image_m
     msgs[#msgs].path = nil
     images._set_mode("tag")
     chat.render()

@@ -7,7 +7,7 @@ local M = {
   filter = "all",    -- chat list filter: all, unread, groups or archived
   current = nil,     -- jid of the open conversation
   messages = {},     -- jid -> array of messages, oldest first
-  drafts = {},      -- jid -> session-only compose buffer, reply and pending send
+  drafts = {},      -- jid -> compose buffer, unsent text and when it changed, reply, pending send
   tab = nil,
   wins = { list = nil, chat = nil, compose = nil },
   bufs = { list = nil, chat = nil, compose = nil },
@@ -84,9 +84,12 @@ function M.set_chats(chats)
   end
 end
 
+-- A chat started with o has no row from the bridge until its first
+-- message; the draft carries the name picked for it until then.
 function M.chat_name(jid)
   local c = M.chat_by_jid[jid]
-  return text.name(c and c.name or jid)
+  local d = M.drafts[jid]
+  return text.name(c and c.name or (d and d.name) or jid)
 end
 
 -- Chat and sender names come from remote users. Anything placed in a
@@ -101,7 +104,7 @@ function M.chat_title(jid)
   local c = M.chat_by_jid[jid]
   local name = M.chat_name(jid)
   local user = jid:match("^([^@]+)@s%.whatsapp%.net$")
-  if c and not c.is_group and user and user ~= name then
+  if not (c and c.is_group) and user and user ~= name then
     return name .. "  +" .. user
   end
   return name

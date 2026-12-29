@@ -29,7 +29,7 @@
     },
     {
       "type": "history",
-      "note": "First history chunk after pairing: everyday chats with unread counts from the phone. #34: in Boulder Wednesdays, my reply to a document (no text to quote) and a reply to a message older than the stored history (only the copy in the reply). #43: a photo or video sent in HD arrives twice, the phone shows it once. #44: a poll in the newest format. #46: Cleo adds Hana and a stranger and shares recent history with them. The notice has no text, only who it went to and when the history starts; the phone names the stranger by number. Elin is a saved contact, but her conversation arrives named by her number; the chat must still show her contact name. #59: Iris is a saved contact whose conversation arrives named by her number with the middle digits hidden, as the phone sends for some contacts; the chat must still show her contact name. #63: in Harbour Swimmers, Hana shares a link long enough to wrap inside its bubble.",
+      "note": "First history chunk after pairing: everyday chats with unread counts from the phone. #34: in Boulder Wednesdays, my reply to a document (no text to quote) and a reply to a message older than the stored history (only the copy in the reply). #43: a photo or video sent in HD arrives twice, the phone shows it once. #44: a poll in the newest format. #46: Cleo adds Hana and a stranger and shares recent history with them. The notice has no text, only who it went to and when the history starts; the phone names the stranger by number. Elin is a saved contact, but her conversation arrives named by her number; the chat must still show her contact name. #59: Iris is a saved contact whose conversation arrives named by her number with the middle digits hidden, as the phone sends for some contacts; the chat must still show her contact name. #63: in Harbour Swimmers, Hana shares a link long enough to wrap inside its bubble. #84: in Boulder Wednesdays, every video carries the small thumbnail the phone embeds, and Bram sends a GIF, a video the phone plays on a loop.",
       "progress": 35,
       "delay_ms": 600,
       "conversations": [
@@ -49,6 +49,7 @@
           "messages": [
             { "id": "BW01", "from": "447700900102@s.whatsapp.net", "text": "Wall reset this week, new blues in the cave", "at": "-30h" },
             { "id": "BW02", "from": "447700900103@s.whatsapp.net", "media": "image", "caption": "The new overhang", "at": "-29h" },
+            { "id": "BW20", "from": "447700900102@s.whatsapp.net", "media": "video", "gif": true, "at": "-29h45m" },
             { "id": "BW10", "from": "447700900104@s.whatsapp.net", "media": "document", "filename": "route-plan.pdf", "at": "-29h30m" },
             { "id": "BW11", "from": "me", "text": "Looks good, I'll take the cave", "reply_to": "BW10", "at": "-29h15m" },
             { "id": "BW12", "from": "447700900102@s.whatsapp.net", "text": "Count me in", "reply_to": "BW00", "quoted_text": "Who's helping with the reset on Sunday?", "quoted_from": "447700900104@s.whatsapp.net", "at": "-29h10m" },
