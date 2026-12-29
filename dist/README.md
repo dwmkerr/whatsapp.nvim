@@ -36,8 +36,11 @@ lazy.nvim:
 {
   "dwmkerr/whatsapp.nvim",
   build = "make build",
-  config = function()
-    vim.opt.rtp:append(vim.fn.stdpath("data") .. "/lazy/whatsapp.nvim/nvim")
+  config = function(plugin)
+    -- lazy.nvim only sources plugin/ from the repository root, so source
+    -- the one in dist/ that defines :WhatsApp.
+    vim.opt.rtp:append(plugin.dir .. "/dist")
+    vim.cmd.source(plugin.dir .. "/dist/plugin/whatsapp.lua")
     require("whatsapp").setup()
   end,
 }
